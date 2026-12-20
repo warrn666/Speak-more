@@ -323,6 +323,21 @@ test("英文词条紧贴汉字或假名仍命中，紧贴拉丁字母或数字�
   assert.deepEqual(counts(), [1, 1, 1]);
 });
 
+test("Windows 主进程已保护配置目录时，词典首次写入不重复授权，目录重建后必须重新授权", () => {
+  const vocabulary = openVocabulary(file, legacy, {
+    platform: "win32",
+    aclReady: true,
+    run() {
+      throw new Error("权限命令不可用");
+    },
+  });
+  vocabulary.add("SpeakMore");
+  assert.deepEqual(vocabulary.terms(), ["SpeakMore"]);
+  rmSync(dir, { recursive: true });
+  assert.throws(() => vocabulary.add("KDE"));
+  assert.deepEqual(readdirSync(dir), []);
+});
+
 test("Windows 离线新建专有词典时，目录访问权限设置失败就不写入，修复后可重试", () => {
   const folder = join(dir, "SpeakMore");
   const target = join(folder, "dictionaries.json");

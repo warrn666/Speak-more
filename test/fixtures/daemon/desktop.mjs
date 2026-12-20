@@ -4,8 +4,22 @@ import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { promisify } from "node:util";
+
+// Windows CI 上单独建库、写两条最近听写曾耗时 6.3 秒。整机测试仍用真实文件供 CLI 和重启读取，
+// 仅临时库不等每次提交刷盘。先替换内置模块，再由主进程首次 import node:sqlite。
+if (process.platform === "win32") {
+  const sqlite = process.getBuiltinModule("node:sqlite");
+  sqlite.DatabaseSync = class extends sqlite.DatabaseSync {
+    constructor(path, options = {}) {
+      super(path, options);
+      if (!options.readOnly && path.startsWith(process.env.HOME + sep)) {
+        this.exec("PRAGMA synchronous = OFF");
+      }
+    }
+  };
+}
 
 const { spawn, execFile } = childProcess;
 const browser = { linux: "xdg-open", darwin: "open", win32: "cmd.exe" }[process.platform];
