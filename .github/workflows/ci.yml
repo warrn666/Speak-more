@@ -4,7 +4,8 @@ on:
   pull_request:
   workflow_dispatch:
   push:
-    branches: [main]
+    # ticket/** 是工单分支：本机编译不了的平台代码，合并前推上来跑一遍三平台检查
+    branches: [main, "ticket/**"]
     tags: ["v*"]
 
 permissions:
