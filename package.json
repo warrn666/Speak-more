@@ -45,6 +45,7 @@
   "dependencies": {
     "@audio/decode-webm": "1.6.1",
     "opencc-js": "1.4.2",
+    "pinyin-pro": "^3.29.5",
     "transcribe-cpp": "0.4.0",
     "ws": "8.22.0"
   },
