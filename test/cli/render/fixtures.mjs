@@ -6,10 +6,9 @@ import { createTranslator, msg } from "../../../src/i18n/index.mjs";
 export const zh = createTranslator("zh-CN");
 export const en = createTranslator("en");
 
-/** 听写的默认热键（两个系统都是这个位置：Mac 叫右 Option，Windows 叫右 Alt），和它的中文名字 */
-export const hotkey = '["AltRight"]';
-export const hotkeyZh = process.platform === "win32" ? "右 Alt 键" : "右 Option 键";
-/** 几个键在这个系统上的中文键帽、名字（Windows 上右⌘ 叫右 Win），几个连起来用顿号 */
+// 旧后台上报的组合用各平台同名的功能键。实际默认键由各小帮手的冒烟测试检查。
+export const hotkey = '["F13"]';
+export const hotkeyZh = "F13 键";
 export const keycapsZh = (...codes) => codes.map((code) => zh.text(msg(`keys.${code}.keycap`))).join("、");
 export const namesZh = (...codes) => codes.map((code) => zh.text(msg(`keys.${code}.name`))).join("、");
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderStatus } from "../../../src/cli/render/status.mjs";
-import { hotkeyZh, namesZh, noStats, plain, ready, settings } from "./fixtures.mjs";
+import { hotkey, hotkeyZh, namesZh, noStats, plain, ready, settings } from "./fixtures.mjs";
 
 test("没有在运行时只说一句怎么启动", () => {
   const text = renderStatus({ status: null, version: "0.1.0", settings, stats: noStats }, plain);
@@ -52,7 +52,7 @@ test("绑了几个组合：任一个都行，并列着说", () => {
 });
 
 test("设置里写的装不上、退回了默认键：说的是实际装上的那个（hotkeysInEffect），不是设置里写的", () => {
-  const status = { ...ready, "hotkey.dictate": '["Fn"]', hotkeysInEffect: { dictate: '["AltRight"]' } };
+  const status = { ...ready, "hotkey.dictate": '["Fn"]', hotkeysInEffect: { dictate: hotkey } };
   const text = renderStatus({ status, version: "0.1.0", settings, stats: noStats }, plain);
   assert.match(text, new RegExp(`按一下${hotkeyZh}开始说话`));
   assert.match(text, new RegExp(`热键\\s+${hotkeyZh}`));

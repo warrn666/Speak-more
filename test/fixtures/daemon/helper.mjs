@@ -23,7 +23,7 @@ const target = process.env.FAKE_TARGET;
 emit({
   event: "ready",
   version: 1,
-  followMode: { available: true },
+  ...(process.platform === "linux" && { followMode: { available: true } }),
   capabilities: {
     ...(target && {
       targetWindow:

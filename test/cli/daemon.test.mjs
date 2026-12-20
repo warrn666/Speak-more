@@ -83,7 +83,7 @@ function daemonWith(overrides = {}) {
     packageDir: "/pkg",
     env: { PATH: "/usr/bin" },
     kill: processes.kill,
-    commandOf: () => `${process.execPath} /pkg/src/app/main.mjs`,
+    commandOf: () => `${process.execPath} ${join("/pkg", "src/app/main.mjs")}`,
     pollMs: 10,
     ...overrides,
   });
@@ -178,9 +178,8 @@ test("应用刚启动就退出时报错，并带上日志最后几行", async ()
 
 test("应用一直不答话时按时放弃，并说去哪看日志", async () => {
   const spawn = fakeSpawn(() => {});
-  await assert.rejects(
-    daemonWith({ spawn, connectTimeoutMs: 60 }).start({ onProgress() {} }),
-    said(/logs[\\/]main\.log/),
+  await assert.rejects(daemonWith({ spawn, connectTimeoutMs: 60 }).start({ onProgress() {} }), (error) =>
+    zh.text(error.problem).includes(paths.logFile),
   );
 });
 
@@ -228,7 +227,7 @@ test("说了退出却一直不退：先请它结束，再不行就强行结束",
 const startHungApp = () => startFakeApp(() => new Promise(() => {}));
 
 test("卡住不答话时也停得掉：照它启动时记下的进程号结束它", async () => {
-  const command = `${process.execPath} /pkg/src/app/main.mjs`;
+  const command = `${process.execPath} ${join("/pkg", "src/app/main.mjs")}`;
   processes = fakeProcesses();
   processes.alive.add(4321);
   processes.onSignal = (pid) => processes.alive.delete(pid);

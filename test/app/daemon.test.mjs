@@ -205,7 +205,7 @@ const deleteRequests = (app) =>
     .map(({ provider }) => provider)
     .sort();
 
-test("purge 经小帮手删除每家模型提供方的 key，停掉主进程并清空两个 XDG 应用目录", async (t) => {
+test("purge 经小帮手删除每家模型提供方的 key，停掉主进程并清空应用配置和数据目录", async (t) => {
   const app = await boot(t, { secrets: { deepseek: "test-key", custom: "other-key" } });
   await app.cli("dict", "add", "GitHub");
   const { stdout, stderr } = await app.runCli("purge");

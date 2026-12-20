@@ -1,3 +1,4 @@
+import "./desktop.mjs";
 import { createHash } from "node:crypto";
 import fs, { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";

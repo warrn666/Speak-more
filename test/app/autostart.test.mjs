@@ -12,7 +12,9 @@ function homeFor(t) {
   return home;
 }
 
-test("macOS 首次启动注册 LaunchAgent，回读和关闭以当前用户的 plist 为准", async (t) => {
+test("macOS 首次启动注册 LaunchAgent，回读和关闭以当前用户的 plist 为准", {
+  skip: process.platform === "win32" && "LaunchAgent 需要 POSIX 主目录",
+}, async (t) => {
   const home = homeFor(t);
   const file = join(home, "settings.json");
   const plist = join(home, "Library/LaunchAgents/io.github.warrn666.VoiceInput.plist");
