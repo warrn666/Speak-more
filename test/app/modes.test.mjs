@@ -28,7 +28,7 @@ function setup({
   env = {},
   installed = ["qwen3-asr-0.6b-q8", "sensevoice-small-q8"],
   transcribe = async () => ({ text: "今天下午三点开会。", transcribeMs: 300, loadMs: null, backend: "metal" }),
-  speech = async (locale) => ({ samples: new Float32Array(16), said: `念的是 ${locale}` }),
+  speech = async () => ({ samples: new Float32Array(16), said: "今天下午三点开会，记得带上电脑。" }),
 } = {}) {
   saveSetting(file, "transcriber", "qwen3-asr-0.6b-q8");
   const calls = [];
@@ -164,12 +164,12 @@ test("检查：按那一层拼出路线交给 key 管理去试，不换掉正在
 
 // ---------- 检查本机模型 ----------
 
-test("检查本机模型：按界面语言念一句交给它转，说念的是什么、转出了什么；哪种模式里都能查", async () => {
+test("检查本机模型：返回样本原文和转写结果；哪种模式里都能查", async () => {
   const { modes, calls } = setup();
-  const result = await modes.checkTranscriber("sensevoice-small-q8", { locale: "en" });
+  const result = await modes.checkTranscriber("sensevoice-small-q8");
   assert.deepEqual(result, {
     ok: true,
-    said: "念的是 en",
+    said: "今天下午三点开会，记得带上电脑。",
     text: "今天下午三点开会。",
     transcribeMs: 300,
     loadMs: null,
@@ -180,32 +180,37 @@ test("检查本机模型：按界面语言念一句交给它转，说念的是�
 
 test("检查本机模型：不认识的、没下载的不去转，说先下载", async () => {
   const { modes, calls } = setup({ installed: ["qwen3-asr-0.6b-q8"] });
-  assert.match(zh.text((await modes.checkTranscriber("nope", { locale: "zh-CN" })).problem), /没有 nope/);
-  const missing = await modes.checkTranscriber("sensevoice-small-q8", { locale: "zh-CN" });
+  assert.match(zh.text((await modes.checkTranscriber("nope")).problem), /没有 nope/);
+  const missing = await modes.checkTranscriber("sensevoice-small-q8");
   assert.equal(missing.ok, false);
   assert.match(zh.text(missing.problem), /SenseVoice Small \(Q8_0\) 还没下载/);
   assert.deepEqual(calls, []);
 });
 
-test("检查本机模型：念不出来、转写出错、一个字都没转出来，各说各的", async () => {
-  const noVoice = setup({
+test("检查本机模型：读取样本失败时保留原因，不尝试转写", async () => {
+  const { modes, calls } = setup({
     speech: async () => {
-      throw new Error("say: command not found");
+      throw new Error("EACCES: permission denied");
     },
   });
-  const spoken = await noVoice.modes.checkTranscriber("qwen3-asr-0.6b-q8", { locale: "zh-CN" });
-  assert.equal(spoken.ok, false);
-  assert.match(zh.text(spoken.problem), /念不出.*say: command not found/);
+  const result = await modes.checkTranscriber("qwen3-asr-0.6b-q8");
+  assert.deepEqual(result, {
+    ok: false,
+    problem: msg("localModels.checkNoSpeech", { reason: "EACCES: permission denied" }),
+  });
+  assert.deepEqual(calls, []);
+});
 
+test("检查本机模型：区分转写出错和一个字都没转出来", async () => {
   const broken = setup({
     transcribe: async () => {
       throw new Error("转写进程退出了");
     },
   });
-  const failed = await broken.modes.checkTranscriber("qwen3-asr-0.6b-q8", { locale: "zh-CN" });
+  const failed = await broken.modes.checkTranscriber("qwen3-asr-0.6b-q8");
   assert.match(zh.text(failed.problem), /Qwen3-ASR 0\.6B \(Q8_0\) 转文字出错：转写进程退出了/);
 
   const silent = setup({ transcribe: async () => ({ text: "  ", transcribeMs: 1, loadMs: 9, backend: "cpu" }) });
-  const empty = await silent.modes.checkTranscriber("qwen3-asr-0.6b-q8", { locale: "zh-CN" });
+  const empty = await silent.modes.checkTranscriber("qwen3-asr-0.6b-q8");
   assert.match(zh.text(empty.problem), /一个字都没转出来/);
 });

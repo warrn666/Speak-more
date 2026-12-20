@@ -1364,7 +1364,7 @@ test("transcriber download：用户自己点的，不再问；后台没在运行
   assert.equal(await wrong.speakmore("transcriber", "download", "deepseek"), 2);
 });
 
-test("transcriber check：交给后台念一句、转一次，说念的、转出来的和用了多久；不写就查现在选的", async () => {
+test("transcriber check：显示样本原文、转写结果和耗时；不写就查现在选的", async () => {
   haveModel();
   const daemon = modelDaemon();
   const request = daemon.request;
@@ -1384,7 +1384,7 @@ test("transcriber check：交给后台念一句、转一次，说念的、转出
   assert.match(output.out, /正在检查 Qwen3-ASR 0\.6B \(Q8_0\)/);
   assert.match(
     output.out,
-    /能用。念的是「今天下午三点开会，记得带上电脑。」，转出来「今天下午三点开会，记得带上电脑。」，用了 0\.3 秒/,
+    /能用。样本原文是「今天下午三点开会，记得带上电脑。」，模型输出「今天下午三点开会，记得带上电脑。」，用了 0\.3 秒/,
   );
   assert.match(output.out, /临时装上用了 1\.8 秒/);
 

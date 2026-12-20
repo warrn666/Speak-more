@@ -192,9 +192,8 @@ const handlers = {
     return { ok: true };
   },
   "delete-model": async ({ id, locale: wanted }) => withProblemText(await modes.removeModel(id), translatorFor(wanted)),
-  // 念的那句跟着命令行的语言走
   "check-transcriber": async ({ id, locale: wanted }) =>
-    withProblemText(await modes.checkTranscriber(id, { locale: wanted ?? t.locale }), translatorFor(wanted)),
+    withProblemText(await modes.checkTranscriber(id), translatorFor(wanted)),
 
   "reload-model-source"() {
     const modelSource = resolveSettings({ file: paths.settingsFile, env }).modelSource.value;

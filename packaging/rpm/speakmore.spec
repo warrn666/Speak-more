@@ -60,6 +60,7 @@ cmake --build build/linux --parallel 2
 install -d %{buildroot}%{appdir} %{buildroot}%{_bindir}
 cp -r package.json bin src node_modules %{buildroot}%{appdir}/
 install -Dm644 assets/icon.svg %{buildroot}%{appdir}/assets/icon.svg
+install -Dm644 assets/probe.wav %{buildroot}%{appdir}/assets/probe.wav
 install -Dm755 build/key-helper %{buildroot}%{appdir}/build/key-helper
 ln -sr %{buildroot}%{appdir}/bin/%{name}.mjs %{buildroot}%{_bindir}/%{name}
 install -Dm644 packaging/rpm/%{name}.service %{buildroot}%{_userunitdir}/%{name}.service

@@ -21,7 +21,7 @@ cp package.json package-lock.json "$source_dir/"
     cd "$source_dir"
     npm ci --omit=dev --prefer-offline --ignore-scripts --no-audit --no-fund
 )
-cp -R --parents LICENSE bin src native/linux assets/icon.svg assets/tray.svg packaging/rpm "$source_dir/"
+cp -R --parents LICENSE bin src native/linux assets/icon.svg assets/tray.svg assets/probe.wav packaging/rpm "$source_dir/"
 # npm 可能静默跳过可选依赖，缺原生库时不能打出空子包。
 test -f "$source_dir/node_modules/@transcribe-cpp/linux-x64-cpu-vulkan/libggml-vulkan.so"
 # Fedora 只用 glibc 版的 koffi。
