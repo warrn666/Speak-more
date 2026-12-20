@@ -1,6 +1,6 @@
 # macOS 和 Windows 以测试版随 v0.1.1 发布：不签名、自带 Node、不做真机验收
 
-v0.1.1 起同时发 macOS（14+，Apple Silicon 与 Intel）和 Windows（10/11 x64）版，和 Linux 版用同一个版本号，不另开大版本。两个新平台的安装包标为测试版，发在 GitHub Releases：macOS 是 `.dmg`，Windows 是安装程序，都随包附带 Node 运行时。不做代码签名和公证，README 写清首次打开时如何放行。作者没有 Mac 和 Windows 真机，发布门槛是 GitHub Actions 上编译通过、单测通过、小帮手能启动并报告能力；运行问题请用户让自己的 agent 修或提 issue。小帮手按 ADR 0001 从上游的 Swift 和 Go 版改起。Fedora 照旧按 ADR 0002 走 COPR，不算测试版。
+v0.1.1 起同时发 macOS（14+，Apple Silicon 与 Intel）和 Windows（10/11 x64）版，和 Linux 版用同一个版本号，不另开大版本。两个新平台的安装包标为测试版，发在 GitHub Releases：macOS 是 `.dmg`，Windows 是安装程序，都随包附带 Node 运行时。不做代码签名和公证，README 写清首次打开时如何放行。作者没有 Mac 和 Windows 真机，发布门槛是 GitHub Actions 上编译通过、单测通过、小帮手能启动并报告能力；运行问题请用户让自己的 agent 修或提 issue。小帮手按 ADR 0001 从上游的 Swift 和 Go 版改起。Fedora 照旧从 GitHub Releases 下载 RPM，属于正式版。
 
 ## Considered Options
 

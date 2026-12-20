@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
-# 用法：scripts/dev/rpm-smoke.sh [dist/rpm/speakmore-….x86_64.rpm]
+# 用法：scripts/dev/rpm-smoke.sh [--in-container] [dist/rpm/speakmore-….x86_64.rpm]
 set -euo pipefail
+runner=(podman run --rm -i registry.fedoraproject.org/fedora:44)
+if [[ ${1:-} == --in-container ]]; then
+    # 仅用于一次性 Fedora 容器，直接在当前系统安装主包并清除测试数据。
+    runner=()
+    shift
+fi
 if (( $# == 0 )); then
     cd "$(dirname "$0")/../.."
     set -- dist/rpm/speakmore-[0-9]*.x86_64.rpm
@@ -11,7 +17,9 @@ if (( $# != 1 )) || [[ ! -f $1 ]]; then
 fi
 
 # 用标准输入传包，无需给容器挂载项目或修改宿主机文件的 SELinux 标签。
-podman run --rm -i registry.fedoraproject.org/fedora:44 bash -euc '
+# 变量由容器内的 Bash 展开。
+# shellcheck disable=SC2016
+"${runner[@]}" bash -euc '
     cat > /tmp/speakmore.rpm
     dnf -y install /tmp/speakmore.rpm
     app=/usr/libexec/speakmore
