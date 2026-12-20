@@ -1,3 +1,4 @@
+import { hostPlatform, isWindows } from "../platform.mjs";
 import en from "./locales/en.mjs";
 import zhCN from "./locales/zh-CN.mjs";
 import zhTW from "./locales/zh-TW.mjs";
@@ -89,11 +90,11 @@ export function localesFromEnv(env) {
  */
 export function terminalLocales(
   env,
-  { platform = process.platform, systemLocale = () => Intl.DateTimeFormat().resolvedOptions().locale } = {},
+  { platform = hostPlatform, systemLocale = () => Intl.DateTimeFormat().resolvedOptions().locale } = {},
 ) {
   // 设了就照它（C、POSIX 这种说的是"不分语言"，用英文）；Windows 上一个都没设时才看系统
   const said = LOCALE_VARIABLES.some((name) => env[name]?.trim());
-  if (said || platform !== "win32") return localesFromEnv(env);
+  if (said || !isWindows(platform)) return localesFromEnv(env);
   return [systemLocale()];
 }
 
@@ -136,8 +137,12 @@ const lookup = (messages, key) => key.split(".").reduce((node, part) => node?.[p
  *   t.number(数) 按这种语言写数字（1,234）
  *   t.locale     这种语言的 id
  */
-export function createTranslator(id) {
+export function createTranslator(id, platform = hostPlatform) {
   const locale = findLocale(id) ?? findLocale(DEFAULT_LOCALE);
+  // 只替换组合里的键名。Linux 的 portal 原文和跟手模式的 followKeys 各自保留。
+  const messages = isWindows(platform)
+    ? { ...locale.messages, keys: { ...locale.messages.keys, ...locale.messages.winKeys } }
+    : locale.messages;
   const fallback = findLocale(DEFAULT_LOCALE).messages;
   const plurals = new Intl.PluralRules(locale.id);
   const lists = new Intl.ListFormat(locale.id, { type: "conjunction" });
@@ -145,7 +150,7 @@ export function createTranslator(id) {
   const numbers = new Intl.NumberFormat(locale.id);
 
   function template(key, params) {
-    const found = lookup(locale.messages, key) ?? lookup(fallback, key);
+    const found = lookup(messages, key) ?? lookup(fallback, key);
     if (typeof found === "string") return found;
     if (found !== null && typeof found === "object" && typeof found.other === "string") {
       return found[plurals.select(Number(params.count))] ?? found.other;

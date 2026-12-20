@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { helperPaths } from "../app/helper.mjs";
+import { hostPlatform } from "../platform.mjs";
 
 export { helperPaths };
 
@@ -48,6 +49,7 @@ const fingerprint = (content) => createHash("sha256").update(content).digest("he
  */
 export function helperNeedsBuild({ source, binary, stamp }, read = readOrNull, list = listOrNull) {
   if (read(binary) === null) return true;
+  if (!stamp) return false;
   const written = sourceContent(source, read, list);
   if (written === null) return false;
   return read(stamp)?.toString().trim() !== fingerprint(written);
@@ -56,9 +58,17 @@ export function helperNeedsBuild({ source, binary, stamp }, read = readOrNull, l
 /** 用 CMake 编译 Linux 小帮手，记录构建所用源码的指纹。 */
 export function buildHelper(
   packageDir,
-  { run = execFileSync, mkdir = mkdirSync, read = readOrNull, list = listOrNull, write = writeFileSync } = {},
+  {
+    platform = hostPlatform,
+    run = execFileSync,
+    mkdir = mkdirSync,
+    read = readOrNull,
+    list = listOrNull,
+    write = writeFileSync,
+  } = {},
 ) {
-  const { source, binary, stamp } = helperPaths(packageDir);
+  const { source, binary, stamp } = helperPaths(packageDir, platform);
+  if (!stamp) throw new Error(`请提供已编译的原生小帮手：${binary}`);
   mkdir(dirname(binary), { recursive: true });
   const dir = join(dirname(binary), "linux");
   run("cmake", ["-S", source, "-B", dir, "-DCMAKE_BUILD_TYPE=Release"], { stdio: "inherit" });
@@ -72,10 +82,10 @@ export function buildHelper(
  */
 export function ensureHelper(
   packageDir,
-  { read = readOrNull, list = listOrNull, onBuild = () => {}, ...buildOptions } = {},
+  { platform = hostPlatform, read = readOrNull, list = listOrNull, onBuild = () => {}, ...buildOptions } = {},
 ) {
-  if (!helperNeedsBuild(helperPaths(packageDir), read, list)) return false;
+  if (!helperNeedsBuild(helperPaths(packageDir, platform), read, list)) return false;
   onBuild();
-  buildHelper(packageDir, { read, list, ...buildOptions });
+  buildHelper(packageDir, { platform, read, list, ...buildOptions });
   return true;
 }

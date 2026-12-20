@@ -31,7 +31,7 @@ const polishChanges = (polish, { customPolishUrl, customParams } = {}) => ({
  * @param {string} options.settingsFile
  * @param {Record<string, string | undefined>} options.env
  * @param {{ info: Function, warn: Function }} options.log
- * @param {typeof speechSample} [options.speech] 检查本机模型时念的那句（asr/probe.mjs）；测试时换成假的
+ * @param {typeof speechSample} [options.speech] 读取随包的检测语音样本
  */
 export function createModeSwitch({ service, keys, models, settingsFile, env, log, speech = speechSample }) {
   /** 一件一件来：前一件还在验证时又来一件，后一件要看到前一件换好的模式和存好的设置 */
@@ -98,7 +98,7 @@ export function createModeSwitch({ service, keys, models, settingsFile, env, log
         const route = routeOf(settings);
         if (usesLocalModel(route)) {
           const install = localAsrInstallCommand();
-          if (install) throw new Error(install);
+          if (install) throw new LocalizedError(install);
           if (!models.isInstalled(route.transcriber)) throw new Error("请先下载所选的本机转写模型");
         }
         const selected = keyVendorsOf(route).map(({ id }) => id);
@@ -163,14 +163,13 @@ export function createModeSwitch({ service, keys, models, settingsFile, env, log
     },
 
     /**
-     * 检查一个本机模型能不能正常转写：用系统朗读念一句，交给它转。哪种模式里都能查，不换掉正在用的。
+     * 用随包的语音样本检查本机模型能不能正常转写。哪种模式里都能查，不换掉正在用的。
      * 不排队：它不改设置，也不换路线
      * @param {string} id
-     * @param {{ locale: string }} options 按界面语言念
      * @returns {Promise<{ ok: true, said: string, text: string, transcribeMs: number, loadMs: number | null, backend: string }
      *   | { ok: false, problem: object }>}
      */
-    async checkTranscriber(id, { locale }) {
+    async checkTranscriber(id) {
       const model = findModel(id);
       if (!model) return { ok: false, problem: msg("localModels.unknown", { id }) };
       if (!models.isInstalled(id)) {
@@ -181,7 +180,7 @@ export function createModeSwitch({ service, keys, models, settingsFile, env, log
       }
       let sample;
       try {
-        sample = await speech(locale);
+        sample = await speech();
       } catch (error) {
         log.warn("probe_speech_failed", { error: String(error?.message ?? error) });
         return { ok: false, problem: msg("localModels.checkNoSpeech", { reason: problemOf(error) }) };

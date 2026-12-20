@@ -2,8 +2,10 @@ name: CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -42,9 +44,126 @@ jobs:
       - run: npm ci
       # gnome-keyring-daemon 以 root 运行时在容器里丢不掉进程权能，会直接退出，钥匙串测试就起不来。
       # 用普通用户跑检查，和桌面上的实际情况一致。
-      - name: 以普通用户运行检查
+      - name: 准备普通用户
         run: |
           useradd -m tester
           chown -R tester: .
-          setpriv --reuid=tester --regid=tester --init-groups \
-            env HOME=/home/tester PATH="$PATH" TMPDIR=/tmp npm run check
+      - run: setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester npm run lint
+      - id: unit
+        run: setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester npm test
+      # 三个平台都保留单测失败的结论，继续检查小帮手。准备步骤失败或任务取消时跳过。
+      - if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
+        run: setpriv --reuid=tester --regid=tester --init-groups env HOME=/home/tester npm run test:native
+      - name: 安装 RPM 构建工具
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: dnf -y install rpm-build
+      - name: 构建 Fedora RPM 主包和可选子包
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            export RPM_VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          bash scripts/build/rpm.sh
+      # 当前任务已经在一次性 Fedora 容器中，无需嵌套 Podman。用 RPM 依赖的系统 Node 验证。
+      - name: 安装 RPM 主包，验证文件、版本和数据清除
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: PATH=/usr/bin:/bin bash scripts/dev/rpm-smoke.sh --in-container
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: fedora-x86_64
+          path: dist/rpm/*.rpm
+          if-no-files-found: error
+
+  macos:
+    name: 检查（macOS Apple Silicon）
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      # 控制套接字要放得下 Library/Application Support 和临时用户名。
+      TMPDIR: /tmp
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: test "$(node -p process.arch)" = arm64
+      - run: npm ci
+      - run: npm run lint
+      - id: unit
+        run: npm test
+      - id: build
+        if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
+        run: bash native/mac/build.sh
+      - if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
+        run: bash native/mac/tests/core.sh
+      - if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node --test native/mac/tests/smoke.mjs
+      - name: 构建并安装 Universal DMG，验证启动和状态
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node scripts/build/installer.mjs
+          bash scripts/dev/smoke-macos.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: macos-universal
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: 检查（Windows x64）
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - id: unit
+        run: npm test
+      - if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
+        run: node scripts/dev/test-win.mjs
+      - name: 构建当前用户安装程序
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/build/installer.mjs
+      - name: 安装并验证启动、状态和卸载
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: ./scripts/dev/smoke-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
+
+  release:
+    name: 发布三平台安装包
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [check, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 创建 GitHub 正式版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.rpm dist/*.dmg dist/*.exe \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "SpeakMore $GITHUB_REF_NAME" --notes-file - <<EOF
+          - **Fedora KDE Wayland（x86_64）**：安装 speakmore 主包 RPM。本机转写另装 speakmore-local-asr，跟手模式另装 speakmore-follow-mode。
+          - **macOS 14 及以上（Apple Silicon 和 Intel）**：Universal .dmg 测试版，未签名、未公证。
+          - **Windows 10/11（x64）**：.exe 安装程序测试版，未签名。
+
+          [查看 README 安装说明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/README.md#安装)
+          EOF

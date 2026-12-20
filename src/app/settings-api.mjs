@@ -1,19 +1,28 @@
 import { portalBindings } from "../hotkeys/actions.mjs";
 import { problemOf } from "../i18n/index.mjs";
 import { DEFAULT_TRANSCRIBER, downloadSize, findModel, MODELS } from "../models/catalog.mjs";
-import { localAsrInstallCommand, probeTranscriber } from "../models/runtime.mjs";
+import { localAsrInstallation, probeTranscriber } from "../models/runtime.mjs";
+import { supportsFollowMode } from "../platform.mjs";
 import { privacy } from "../renderer/settings/privacy.mjs";
-import { CLOUD_TRANSCRIBERS, cloudTranscriberOf } from "../server/asr/cloud/vendors.mjs";
+import {
+  CLOUD_TRANSCRIBERS,
+  cloudModelOf,
+  cloudTranscriberOf,
+  findCloudTranscriber,
+} from "../server/asr/cloud/vendors.mjs";
 import { CHAT_VENDORS, formatChatChoice } from "../server/chat/vendors.mjs";
 import { dictate } from "../server/tasks/dictate/index.mjs";
 import { styleDraft } from "../server/tasks/dictate/styles.mjs";
 import { recordingExpiresAt } from "../storage/history.mjs";
+import { readVocabularySort, saveVocabularySort } from "../storage/settings.mjs";
+import { decodeImportFile } from "../storage/vocabulary.mjs";
 import { usageReport } from "../usage/report.mjs";
 import { fitPromptTerms } from "../vocabulary/support.mjs";
 
 const object = (value) => value && typeof value === "object" && !Array.isArray(value);
 
 export function createSettingsApi({
+  settingsFile,
   say,
   corrections,
   firstReport,
@@ -33,7 +42,12 @@ export function createSettingsApi({
   authorize,
   configureShortcuts,
   followMode,
+  lockTargetWindow,
+  platform,
+  packageDir,
+  arch,
 }) {
+  const follow = supportsFollowMode(platform) ? followMode : null;
   const option = ({ id, name, defaultModel, models }) => ({
     id,
     name: id === "local" ? name : say(`providers.${id}.name`),
@@ -48,10 +62,12 @@ export function createSettingsApi({
 
   async function read() {
     await Promise.all([firstReport, autostart.ready]);
+    const target = capabilities()?.targetWindow;
     const { transcriber, polish, bailianRegion, customTranscriberUrl, customPolishUrl } = service.route;
     const first = cloudTranscriberOf(transcriber)?.vendor ?? "local";
     return {
-      ...autostart.state,
+      autostart: autostart.state.autostart,
+      autostartError: say.text(autostart.state.autostartError),
       welcomeStep: welcomeStep(),
       audio,
       text,
@@ -71,7 +87,16 @@ export function createSettingsApi({
       sources: keys.sources(),
       capabilities: capabilities(),
       levelNames: { primary: say("levels.primary") },
-      followMode: followMode.state,
+      lockTargetWindow: {
+        enabled: lockTargetWindow(),
+        available: target?.available === true,
+        message:
+          target?.available === true
+            ? ""
+            : say(target?.reason === "no_kwin" ? "targetWindow.noKwin" : "targetWindow.unsupported"),
+        label: say("targetWindow.label"),
+      },
+      followMode: follow?.state,
       hotkeys: portalBindings(say).map(({ id, description }) => ({
         id,
         description,
@@ -82,8 +107,12 @@ export function createSettingsApi({
 
   let recommendation;
   async function localModels({ action, id }) {
-    const install = localAsrInstallCommand();
-    if (install) return action === "list" ? { install } : { error: install };
+    const installation = localAsrInstallation(packageDir, { platform, arch });
+    const { install } = installation;
+    if (install) {
+      const hint = say.text(install);
+      return action === "list" ? { ...installation, install: hint } : { error: hint };
+    }
     if (action !== "list" && !findModel(id)) return { error: "请选择本机转写模型" };
     if (action === "download") {
       const result = await models.download(id);
@@ -127,7 +156,11 @@ export function createSettingsApi({
       else if (body.usage.action !== "list") return { error: "无效的用量操作" };
       return usageReport(history);
     }
-    if (object(body?.followMode)) return followMode.change(body.followMode);
+    if (typeof body?.lockTargetWindow === "boolean") {
+      lockTargetWindow(body.lockTargetWindow);
+      return read();
+    }
+    if (object(body?.followMode)) return follow ? follow.change(body.followMode) : { error: say("follow.unavailable") };
     if (["hotkeys", "permissions", "done"].includes(body?.welcomeStep))
       return { welcomeStep: welcomeStep(body.welcomeStep) };
     if (body?.permissions?.action === "request") return authorize(body.permissions.name);
@@ -171,11 +204,33 @@ export function createSettingsApi({
     }
     if (object(body?.vocabulary)) {
       try {
-        if (body.vocabulary.action === "list") return vocabulary.list();
-        const result = vocabulary.change(body.vocabulary);
-        if (body.vocabulary.action !== "delete") return result;
-        scenes.reconcile(result.items);
-        return vocabulary.list();
+        if (body.vocabulary.action === "sort") {
+          saveVocabularySort(settingsFile, body.vocabulary.sort);
+          return { sort: body.vocabulary.sort };
+        }
+        const { action, id, name, filename, file, revision } = body.vocabulary;
+        if (action === "export") return vocabulary.exportBook(id);
+        if (action === "previewImport" || action === "import") {
+          const text = decodeImportFile(Buffer.from(file, "base64"), filename);
+          const input = { id, name, filename, text };
+          if (action === "previewImport") {
+            const { entries, ...preview } = vocabulary.previewImport(input);
+            return { ...preview, count: entries.length };
+          }
+          vocabulary.importBook(input, revision);
+        } else if (action === "restore") vocabulary.restoreBook(id);
+        else if (action !== "list") {
+          const result = vocabulary.change(body.vocabulary);
+          if (body.vocabulary.action === "delete") scenes.reconcile(result.items);
+        }
+        const { transcriber } = service.route;
+        const cloud = cloudTranscriberOf(transcriber);
+        const model = cloud ? cloudModelOf(findCloudTranscriber(cloud.vendor), cloud.model) : findModel(transcriber);
+        const result = vocabulary.forSettings(scenes.active().dictionaries, model?.vocabulary);
+        result.transcriptionHint = model?.vocabulary ? "" : say("vocabulary.noTranscription");
+        result.sort = readVocabularySort(settingsFile);
+        for (const book of result.items) book.countLabel = say("vocabulary.entryCount", { count: book.entries.length });
+        return result;
       } catch (error) {
         return { error: say.text(problemOf(error)) };
       }
@@ -186,9 +241,9 @@ export function createSettingsApi({
         if (["try", "prompt"].includes(body.style.action)) {
           const task = dictate.bind({ output_script: outputScript, style: styleDraft(body.style) });
           const terms = vocabulary.forDictation(scenes.active().dictionaries);
-          if (body.style.action === "prompt") return { prompt: task.polish.system(fitPromptTerms(terms)) };
           const recent = history.list({ limit: 1 })[0]?.original ?? "";
           const original = recent.trim() ? recent : "嗯那个我们明天，不对，后天下午开会，然后记得带上报价单";
+          if (body.style.action === "prompt") return { prompt: task.polish.system(fitPromptTerms(terms, original)) };
           const { text } = await service.tryStyle(original, { task, vocabulary: terms });
           return { original, text, example: !recent.trim() };
         }
@@ -200,7 +255,7 @@ export function createSettingsApi({
     if (typeof body?.autostart === "boolean") {
       await autostart.ready;
       const error = await autostart.set(body.autostart);
-      return error ? { error } : read();
+      return error ? { error: say.text(error) } : read();
     }
     const { settings, keys: secrets = {} } = body ?? {};
     if (

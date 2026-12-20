@@ -13,7 +13,14 @@ import { openCorrections } from "../storage/corrections.mjs";
 import { openHistory } from "../storage/history.mjs";
 import { ensureStorage, resolvePaths } from "../storage/paths.mjs";
 import { openScenes } from "../storage/scenes.mjs";
-import { resolveSettings, routeOf, saveWelcomeStep, welcomeStep } from "../storage/settings.mjs";
+import {
+  readLockTargetWindow,
+  resolveSettings,
+  routeOf,
+  saveLockTargetWindow,
+  saveWelcomeStep,
+  welcomeStep,
+} from "../storage/settings.mjs";
 import { openStyles } from "../storage/styles.mjs";
 import { openVocabulary } from "../storage/vocabulary.mjs";
 import { createAutostart } from "./autostart.mjs";
@@ -35,9 +42,10 @@ const paths = resolvePaths(env);
 ensureStorage(paths);
 const settings = resolveSettings({ file: paths.settingsFile, env });
 const t = createTranslator(resolveLocale(settings.language.value, terminalLocales(env)));
+let lockTargetWindow = readLockTargetWindow(paths.settingsFile);
 const followMode = createFollowMode(paths.settingsFile, send, t);
 const history = openHistory(paths.historyDb, { recordingsDir: paths.recordingsDir });
-const vocabulary = openVocabulary(paths.dictionariesFile, paths.vocabularyFile);
+const vocabulary = openVocabulary(paths.dictionariesFile, paths.vocabularyFile, { aclReady: true });
 const styles = openStyles(paths.stylesFile, (id) =>
   scenes
     .list()
@@ -192,9 +200,8 @@ const handlers = {
     return { ok: true };
   },
   "delete-model": async ({ id, locale: wanted }) => withProblemText(await modes.removeModel(id), translatorFor(wanted)),
-  // 念的那句跟着命令行的语言走
   "check-transcriber": async ({ id, locale: wanted }) =>
-    withProblemText(await modes.checkTranscriber(id, { locale: wanted ?? t.locale }), translatorFor(wanted)),
+    withProblemText(await modes.checkTranscriber(id), translatorFor(wanted)),
 
   "reload-model-source"() {
     const modelSource = resolveSettings({ file: paths.settingsFile, env }).modelSource.value;
@@ -305,6 +312,7 @@ function launch() {
         if (report.hotkeys.available) helper.bind(portalBindings(t));
         clearTimeout(deadline);
         firstReport.resolve();
+        delivery.resumeCopies();
         if (keys.current.state !== "ready") {
           starting = true;
           const active = helper;
@@ -376,24 +384,56 @@ const delivery = createDelivery({
   history,
   recordingsDir: paths.recordingsDir,
   log,
-  async paste(text) {
+  isHelperReady: () => !!capabilities,
+  async paste(text, target) {
     if (!capabilities) return { ok: false };
     const { available, level } = capabilities.paste;
     if (!available || level === "clipboard") return { ok: false, reason: "clipboard" };
+    if (target) {
+      if (target.source !== helper) return { ok: false, reason: "expired_target" };
+      const result = await helper.pasteTarget(text, level, target.token);
+      if (result.focusRestored === false) log.warn("target_focus_not_restored");
+      return result;
+    }
     const result = await helper.paste(text, level);
     if (result.ok === false && level === "direct") return helper.paste(text, "shortcut");
     return result;
   },
-  async writeClipboard(text) {
+  async writeClipboard(text, locked = false) {
     const result = capabilities?.paste.available
       ? await helper.clipboard(text).catch(() => ({ ok: false }))
       : { ok: false };
-    const message = result.ok ? "文字已复制，请手动粘贴" : "未能复制，请从最近听写取回文字";
+    const message = locked
+      ? t(result.ok ? "targetWindow.copied" : "targetWindow.copyFailed")
+      : t(result.ok ? "clipboard.copied" : "clipboard.copyFailed");
     if (capabilities?.notifications.available) helper.send({ cmd: "notify", message });
     return message;
   },
 });
-const dictation = createDictation({ send, service, history, delivery, vocabulary, styles, scenes, settings, t, log });
+async function captureTarget() {
+  if (!lockTargetWindow || capabilities?.targetWindow?.available !== true) return;
+  const source = helper;
+  try {
+    const { target, reason } = await source.captureTarget();
+    if (typeof target === "string" && target) return { source, token: target };
+    log.warn("target_capture_failed", { reason: reason ?? "invalid_target" });
+  } catch (error) {
+    log.warn("target_capture_failed", { reason: error.cause === "timeout" ? "timeout" : "unavailable" });
+  }
+}
+const dictation = createDictation({
+  send,
+  captureTarget,
+  service,
+  history,
+  delivery,
+  vocabulary,
+  styles,
+  scenes,
+  settings,
+  t,
+  log,
+});
 const corrections = createCorrections({
   store: openCorrections(paths.correctionsFile),
   history,
@@ -423,6 +463,7 @@ const autostart = createAutostart(paths.settingsFile, step === "key");
 const firstReport = Promise.withResolvers();
 const deadline = setTimeout(firstReport.resolve, 2500).unref();
 const settingsPage = startSettingsServer({
+  settingsFile: paths.settingsFile,
   say: t,
   corrections,
   firstReport: firstReport.promise,
@@ -440,6 +481,13 @@ const settingsPage = startSettingsServer({
   modes,
   models,
   capabilities: effectiveCapabilities,
+  lockTargetWindow(enabled) {
+    if (enabled !== undefined) {
+      saveLockTargetWindow(paths.settingsFile, enabled);
+      lockTargetWindow = enabled;
+    }
+    return lockTargetWindow;
+  },
   welcomeStep(next) {
     if (next) {
       saveWelcomeStep(paths.settingsFile, next);

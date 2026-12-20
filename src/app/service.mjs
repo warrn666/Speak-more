@@ -342,7 +342,7 @@ export async function startService({
      * 检查一个本机模型：拿一段样本转写一次，看它能不能正常出字。正在用的那个（装好了或正在装）直接用它；
      * 别的临时装一个，转完就卸掉，不碰正在用的。要下载好了的，调用方先查过（modes.mjs）
      * @param {string} model 本地模型的 id
-     * @param {Float32Array} samples 16 kHz 单声道（asr/probe.mjs 念的那句）
+     * @param {Float32Array} samples 16 kHz 单声道的检测语音样本
      * @returns {Promise<{ text: string, transcribeMs: number, loadMs: number | null, backend: string }>}
      *   loadMs：临时装的那个装了多久；用的是已经装着的是 null
      */
@@ -363,7 +363,7 @@ export async function startService({
         const startedAt = performance.now();
         const { text } = await transcriber.transcribe(samples);
         const transcribeMs = Math.round(performance.now() - startedAt);
-        // 只记长度和耗时：转出来的是念的那句检查用的话，不是用户说的，但也没必要进日志
+        // 只记长度和耗时，样本的转写结果不进日志
         log.info("transcriber_checked", {
           model,
           backend: transcriber.backend,

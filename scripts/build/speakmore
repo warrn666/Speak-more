@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+bin=$(dirname "$0")
+if [ "$#" -eq 0 ]; then set -- --desktop; fi
+exec "$bin/node" "$bin/../Resources/app/bin/speakmore.mjs" "$@"

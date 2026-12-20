@@ -20,13 +20,12 @@ import { assertOwnerOnlyDir } from "../helpers/owner-only.mjs";
 const DEFAULT_HOTKEY = "[]";
 const OTHER_HOTKEY = "ControlRight";
 const WINDOWS = process.platform === "win32";
-const zhKeycap = WINDOWS ? "右 Alt" : "右⌥";
 /** fn、⌘ 只有 Mac 有：写着它们的断言在 Windows 上不跑 */
 const macOnly = { skip: WINDOWS && "fn、⌘ 只有 Mac 有" };
 
 const READY = {
   pid: 4321,
-  version: "0.1.0",
+  version: "0.1.1",
   starting: false,
   hotkeyLabel: "Meta+H",
   provider: "deepseek",
@@ -180,7 +179,7 @@ function harness({
     env,
     interactive,
     color: false,
-    version: "0.1.0",
+    version: "0.1.1",
     // 原来的断言都是中文的：这些测试按中文跑，英文的另有几条
     t: createTranslator(locale),
     paths,
@@ -274,7 +273,7 @@ test("不带参数：没在运行就启动，然后给出状态面板", async ()
   assert.equal(await speakmore(), 0);
   assert.deepEqual(daemon.calls, ["start", "recheck"]);
   assert.match(output.out, /正在启动/);
-  assert.match(output.out, /SpeakMore 0\.1\.0 · 运行中/);
+  assert.match(output.out, /SpeakMore 0\.1\.1 · 运行中/);
   assert.match(output.out, /按一下Meta\+H开始说话/);
 });
 
@@ -649,14 +648,11 @@ test("热键当场换的时候：后台被环境变量盖着就说清楚；旧�
   const overridden = harness({
     daemon: fakeDaemon({
       running: READY,
-      reloadHotkeys: () => ({ "hotkey.dictate": '["AltRight"]', env: { "hotkey.dictate": "SPEAKMORE_HOTKEY" } }),
+      reloadHotkeys: () => ({ "hotkey.dictate": '["F13"]', env: { "hotkey.dictate": "SPEAKMORE_HOTKEY" } }),
     }),
   });
   assert.equal(await overridden.speakmore("config", "set", "hotkey.dictate", "ControlRight"), 0);
-  assert.match(
-    overridden.output.out,
-    new RegExp(`正在运行的 SpeakMore 用的还是${zhKeycap}：启动它的环境里设着 SPEAKMORE_HOTKEY`),
-  );
+  assert.match(overridden.output.out, /正在运行的 SpeakMore 用的还是F13：启动它的环境里设着 SPEAKMORE_HOTKEY/);
 
   const old = harness({
     daemon: fakeDaemon({
@@ -786,7 +782,7 @@ test("英文：帮助、面板、用错了时的说法都是英文的", async ()
   assert.match(output.out, /latest 20 by default/);
 
   assert.equal(await speakmore("status"), 0);
-  assert.match(output.out, /SpeakMore 0\.1\.0 · running/);
+  assert.match(output.out, /SpeakMore 0\.1\.1 · running/);
   assert.match(output.out, /press Meta\+H to start talking/);
   assert.match(output.out, /Recording +✓ pcm/);
   assert.doesNotMatch(output.out, /Input Monitoring|Accessibility|iTerm/);
@@ -1094,7 +1090,7 @@ test("help 和 --help 列出全部命令；--version 给版本号", async () => 
   }
   const { speakmore, output } = harness();
   assert.equal(await speakmore("--version"), 0);
-  assert.equal(output.out.trim(), "0.1.0");
+  assert.equal(output.out.trim(), "0.1.1");
 });
 
 test("不认识的命令和不认识的选项：说一声并指向 help，以 2 退出", async () => {
@@ -1364,7 +1360,7 @@ test("transcriber download：用户自己点的，不再问；后台没在运行
   assert.equal(await wrong.speakmore("transcriber", "download", "deepseek"), 2);
 });
 
-test("transcriber check：交给后台念一句、转一次，说念的、转出来的和用了多久；不写就查现在选的", async () => {
+test("transcriber check：显示样本原文、转写结果和耗时；不写就查现在选的", async () => {
   haveModel();
   const daemon = modelDaemon();
   const request = daemon.request;
@@ -1384,7 +1380,7 @@ test("transcriber check：交给后台念一句、转一次，说念的、转出
   assert.match(output.out, /正在检查 Qwen3-ASR 0\.6B \(Q8_0\)/);
   assert.match(
     output.out,
-    /能用。念的是「今天下午三点开会，记得带上电脑。」，转出来「今天下午三点开会，记得带上电脑。」，用了 0\.3 秒/,
+    /能用。样本原文是「今天下午三点开会，记得带上电脑。」，模型输出「今天下午三点开会，记得带上电脑。」，用了 0\.3 秒/,
   );
   assert.match(output.out, /临时装上用了 1\.8 秒/);
 
@@ -1619,17 +1615,50 @@ test("dict remove：删几个词，说删了几个；有不在词典里的照实
   assert.match(none.output.err, /词典中没有/);
 });
 
-test("dict import：一列的 CSV 或一行一个词，已有的、无效的跳过，说清各几个；文件读不出来照实说", async () => {
+test("dict import：列出无效行，取消不写入，确认后按文件顺序覆盖；文件读不出来照实说", async () => {
   await harness().speakmore("dict", "add", "Runzo");
   const file = join(dir, "words.csv");
   writeFileSync(file, `Runzo\nmultica,备注\n"Hello, World"\n${"x".repeat(60)}\n`);
-  const { speakmore, output } = harness();
+  const declined = harness({ confirms: [false] });
+  assert.equal(await declined.speakmore("dict", "import", file), 1);
+  assert.match(declined.output.out, /新增 2.*删除 0.*改动 0.*无效 1.*无效行号 4/s);
+  assert.deepEqual(await storedTerms(), ["Runzo"]);
+  const { speakmore, confirmed } = harness({ confirms: [true] });
   assert.equal(await speakmore("dict", "import", file), 0);
-  assert.match(output.out, /已导入 2 个词.*已在词典中 1 个.*文件内重复 0 个.*无效 1 个/);
-  assert.deepEqual(await storedTerms(), ["multica", "Hello, World", "Runzo"]);
+  assert.match(confirmed[0], /确认导入/);
+  assert.deepEqual(await storedTerms(), ["Runzo", "multica", "Hello, World"]);
   const missing = harness();
   assert.equal(await missing.speakmore("dict", "import", join(dir, "nope.csv")), 1);
   assert.match(missing.output.err, /nope\.csv/);
+});
+
+test("dict restore 默认恢复第一本，取消不消耗备份，确认后只能恢复一次", async () => {
+  const file = join(dir, "words.csv");
+  writeFileSync(file, "新词");
+  await harness().speakmore("dict", "add", "旧词");
+  assert.equal(await harness().speakmore("dict", "import", file, "--yes"), 0);
+  const declined = harness({ confirms: [false] });
+  assert.equal(await declined.speakmore("dict", "restore"), 1);
+  assert.match(declined.confirmed[0], /恢复.*我的词条.*命中/);
+  assert.deepEqual(await storedTerms(), ["新词"]);
+  const accepted = harness({ confirms: [true] });
+  assert.equal(await accepted.speakmore("dict", "restore"), 0);
+  assert.match(accepted.output.out, /已恢复.*我的词条/);
+  assert.deepEqual(await storedTerms(), ["旧词"]);
+  const again = harness();
+  assert.equal(await again.speakmore("dict", "restore", "--yes"), 1);
+  assert.match(again.output.err, /没有可恢复的备份/);
+});
+
+test("dict restore 三种语言的帮助和用法都列出 --book、--yes，拒绝文件名和 --new", async () => {
+  for (const locale of ["zh-CN", "zh-TW", "en"]) {
+    const { speakmore, output } = harness({ locale });
+    assert.equal(await speakmore("help"), 0);
+    assert.match(output.out, /speakmore dict restore .*--book.*--yes/);
+    assert.equal(await speakmore("dict", "restore", "--new", "项目"), 2);
+    assert.match(output.err, /speakmore dict restore .*--book.*--yes/);
+    assert.equal(await speakmore("dict", "restore", "file.csv"), 2);
+  }
 });
 
 test("dict import：GBK 存的 CSV（中文 Windows 上 Excel 的默认）照样认；不是文本的文件不导", async () => {
@@ -1637,7 +1666,7 @@ test("dict import：GBK 存的 CSV（中文 Windows 上 Excel 的默认）照样
   // "埋点,备注" 的 GBK
   writeFileSync(gbk, Buffer.from([0xc2, 0xf1, 0xb5, 0xe3, 0x2c, 0xb1, 0xb8, 0xd7, 0xa2]));
   const { speakmore } = harness();
-  assert.equal(await speakmore("dict", "import", gbk), 0);
+  assert.equal(await speakmore("dict", "import", gbk, "--yes"), 0);
   assert.deepEqual(await storedTerms(), ["埋点"]);
   const binary = join(dir, "bin.csv");
   writeFileSync(binary, Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 1, 2]));
@@ -1661,10 +1690,11 @@ test("没有本机转写子包，transcriber 列表和启用时提示安装，�
   const { io, output, speakmore, local } = harness({ confirms: [true] });
   io.packageDir = paths.dataDir;
   assert.equal(await speakmore("transcriber"), 0);
-  assert.match(output.out, /sudo dnf install speakmore-local-asr/);
+  const hint = process.platform === "linux" ? /sudo dnf install speakmore-local-asr/ : /重新安装 SpeakMore/;
+  assert.match(output.out, hint);
   for (const args of [["sensevoice-small-q8"], ["download", "sensevoice-small-q8"], ["check", "sensevoice-small-q8"]]) {
     assert.equal(await speakmore("transcriber", ...args), 1);
-    assert.match(output.err, /sudo dnf install speakmore-local-asr/);
+    assert.match(output.err, hint);
   }
   assert.deepEqual(local.downloads, []);
 });

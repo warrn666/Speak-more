@@ -14,6 +14,7 @@ import {
 } from "../i18n/index.mjs";
 import { log } from "../log.mjs";
 import { createLocalModels } from "../models/library.mjs";
+import { hostPlatform, isWindows } from "../platform.mjs";
 import { CHAT_VENDORS } from "../server/chat/vendors.mjs";
 import { openHistory } from "../storage/history.mjs";
 import { resolvePaths } from "../storage/paths.mjs";
@@ -183,11 +184,11 @@ export function createIo({ packageDir, env = process.env }) {
     askSecret,
     ask,
     confirm,
-    platform: process.platform,
+    platform: hostPlatform,
     cwd: () => process.cwd(),
     // Windows 没有 tail，用自己写的（tail.mjs）
     tail: ({ file, lines, follow }) =>
-      process.platform === "win32"
+      isWindows()
         ? tailFile(file, { lines, follow, write: (text) => process.stdout.write(text) })
         : new Promise((resolveExit, reject) => {
             const child = spawn("tail", ["-n", String(lines), ...(follow ? ["-f"] : []), file], { stdio: "inherit" });

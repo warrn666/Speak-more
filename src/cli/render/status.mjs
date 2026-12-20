@@ -1,4 +1,5 @@
 import { CAPABILITY_NAMES } from "../../app/helper.mjs";
+import { microphoneProblem } from "../../app/setup-state.mjs";
 import { chordName, chordsName } from "../../hotkeys/chord.mjs";
 import { legacyChord } from "../../hotkeys/legacy.mjs";
 import { chordsOf } from "../../hotkeys/settings.mjs";
@@ -144,9 +145,9 @@ function statsLine({ dictations, characters, seconds }, t) {
  * @param {Record<string, { value: string }>} view.settings 现在的设置。面板上写的是后台应用正在用的，
  *   这一份只用来看两边一不一样
  * @param {{ today: object | null }} view.stats 只统计最近听写
- * @param {{ color: boolean, t: Function }} options t：界面语言的翻译函数。后台报上来的话（msg）也按它翻
+ * @param {{ color: boolean, t: Function, platform?: NodeJS.Platform }} options t：界面语言的翻译函数。后台报上来的话（msg）也按它翻
  */
-export function renderStatus({ status, version, settings, stats }, { color, t }) {
+export function renderStatus({ status, version, settings, stats }, { color, t, platform }) {
   const c = paint(color);
   if (status === null) {
     return [
@@ -188,7 +189,9 @@ export function renderStatus({ status, version, settings, stats }, { color, t })
       if (!capability) continue;
       const { available, level, reason } = capability;
       const mark = available ? c.green("✓") : c.red("✗");
-      entries.push([t(`cli.status.capabilities.${name}`), `${mark} ${level}${reason ? ` · ${reason}` : ""}`]);
+      const hint = name === "recording" && !available ? t.text(microphoneProblem(platform)) : null;
+      const detail = [`${mark} ${level}`, reason, hint].filter(Boolean).join(" · ");
+      entries.push([t(`cli.status.capabilities.${name}`), detail]);
     }
   }
   lines.push(...rows(entries));

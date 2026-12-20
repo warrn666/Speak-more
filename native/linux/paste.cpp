@@ -1,6 +1,7 @@
 #include "paste.h"
 
 #include <QClipboard>
+#include <QEventLoop>
 #include <QGuiApplication>
 #include <linux/input-event-codes.h>
 #include <unistd.h>
@@ -65,6 +66,9 @@ void Paste::dispatch()
     while (auto event = ei_get_event(senderContext)) {
         auto device = ei_event_get_device(event);
         switch (ei_event_get_type(event)) {
+        case EI_EVENT_PONG:
+            emit pong(ei_ping_get_id(ei_event_pong_get_ping(event)));
+            break;
         case EI_EVENT_DISCONNECT:
             ei_event_unref(event);
             return detach();
@@ -115,7 +119,31 @@ void Paste::restore()
     temporary.clear();
 }
 
-bool Paste::paste(const QString &mode, const QString &text)
+// D-Bus 与 libei 是两条独立通道，等 EIS 处理完先前的输入才能切回。
+bool Paste::synchronize()
+{
+    if (!senderContext)
+        return false;
+    auto ping = ei_new_ping(senderContext);
+    if (!ping)
+        return false;
+    QEventLoop loop;
+    bool done = false;
+    connect(this, &Paste::pong, &loop, [&](quint64 reply) {
+        if (reply == ei_ping_get_id(ping)) {
+            done = true;
+            loop.quit();
+        }
+    });
+    QTimer::singleShot(300, &loop, &QEventLoop::quit);
+    ei_ping(ping);
+    loop.exec();
+    ei_ping_unref(ping);
+    // 断开时 libei 也可能合成一个 pong。
+    return done && senderContext;
+}
+
+bool Paste::paste(const QString &mode, const QString &text, const std::function<bool()> &verify)
 {
     if (mode == "direct" && direct && !text.contains(QChar::Null)) {
         // libei 1.6 会丢弃达到 255 字节的文本事件。只在 UTF-8 码点边界分帧。
@@ -148,7 +176,7 @@ bool Paste::paste(const QString &mode, const QString &text)
     // 先让合成器处理剪贴板变更，再通过独立的 EIS 连接发按键。
     QGuiApplication::sync();
     restoreTimer.start(500);
-    if (!keyboard || !temporary || !clipboard->ownsClipboard())
+    if ((verify && !verify()) || !keyboard || !temporary || !clipboard->ownsClipboard())
         return false;
     auto key = [this](int code, bool press) {
         ei_device_keyboard_key(keyboard, code, press);

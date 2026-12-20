@@ -55,6 +55,13 @@ export default {
     PrintScreen: { name: "Print Screen", short: "Print Screen", keycap: "PrtSc" },
   },
 
+  winKeys: {
+    AltLeft: { name: "Left Alt", short: "Left Alt", keycap: "Left Alt" },
+    AltRight: { name: "Right Alt", short: "Right Alt", keycap: "Right Alt" },
+    MetaLeft: { name: "Left Win", short: "Left Win", keycap: "Left Win" },
+    MetaRight: { name: "Right Win", short: "Right Win", keycap: "Right Win" },
+  },
+
   chord: {
     named: "{first}+{second}",
     // Mac menus put no plus sign between keys; our keycaps carry Left/Right, so a space keeps them readable
@@ -101,6 +108,23 @@ export default {
     pending: "Corrections saved for review.",
     failed: "Correction failed. Try again.",
     saveFailed: "The correction was not saved. Try again.",
+  },
+  autostart: {
+    readFailed: "Could not read the launch at login setting.",
+    launchAgent: "Could not change launch at login. Check the LaunchAgent.",
+    windows: "Could not change launch at login. Check the Windows startup entry.",
+    systemd: "Could not change launch at login. Check the systemd user service.",
+  },
+  clipboard: {
+    copied: "Text copied. Paste it manually.",
+    copyFailed: "Could not copy the text. Retrieve it from Recent Dictations.",
+  },
+  targetWindow: {
+    copied: "Could not confirm delivery. Text copied. Paste it manually.",
+    copyFailed: "Could not confirm delivery or copy the text. Retrieve it from Recent Dictations.",
+    noKwin: "KWin scripting is unavailable. Dictation goes to the current window.",
+    unsupported: "This helper cannot lock windows. Dictation goes to the current window.",
+    label: "Lock the window where dictation starts",
   },
   follow: {
     rules_missing:
@@ -190,6 +214,8 @@ export default {
     winShiftSwitch: "Ctrl+Shift and Alt+Shift switch input languages and keyboard layouts",
     winF12: "Windows reserves F12 on its own for debuggers",
     winShiftF10: "Shift+F10 opens the context menu",
+    winLeftOnly:
+      "Everyday shortcuts like Ctrl+C and Alt+Tab often start with left-hand modifiers. Use a right-hand modifier to avoid triggering this shortcut by accident.",
     leftOnly:
       "Everyday shortcuts start with left-hand modifiers (Command-C, Shift-Command-Z), so this would fire by accident all the time: use a right-hand modifier, or add fn",
     tooMany: "An action takes {count} combinations at most",
@@ -300,6 +326,8 @@ export default {
     "traditional-tw": "Traditional (Taiwan)",
   },
   localModels: {
+    unsupportedPlatform: "Local transcription is not supported on {platform}-{arch}.",
+    missingRuntime: "The local transcription runtime @transcribe-cpp/{name} is missing. Reinstall {product}.",
     tags: {
       "apple-silicon": "suits Apple silicon",
       "windows-x64": "suits Windows",
@@ -326,7 +354,7 @@ export default {
     noSpace: "Not enough disk space: {model} needs {need} more, and only {free} is free",
     downloadFailed: "{model} didn't download: {reason}",
     inUse: "{model} is in use and can't be deleted: switch to another model first",
-    checkNoSpeech: "Couldn't speak the test sentence (uses the system voice): {reason}",
+    checkNoSpeech: "Couldn't read the speech sample: {reason}",
     checkFailed: "{model} failed to transcribe: {reason}",
     checkEmpty: "{model} didn't transcribe a single word",
   },
@@ -362,7 +390,11 @@ export default {
       checkFailed: "{provider} check failed: {problem}",
       keyRejected: "API key not working: {problem}",
       checking: "Checking the API key, one moment",
-      noMicrophone: "Microphone unavailable. Check {where}",
+      noMicrophone: "Microphone unavailable. Check your microphone and PipeWire service.",
+      noMicrophoneMac:
+        "Microphone unavailable. Allow SpeakMore access in System Settings → Privacy & Security → Microphone.",
+      noMicrophoneWindows:
+        "Microphone unavailable. Allow desktop apps access in Settings → Privacy & security → Microphone.",
     },
     degraded: "Automatic paste unavailable. Paste manually from the clipboard.",
   },
@@ -433,13 +465,74 @@ export default {
   },
 
   vocabulary: {
+    entryCount: { one: "{count} entry", other: "{count} entries" },
+    missingBook: "Dictionary not found",
+    invalidJson: "Invalid dictionary JSON format or version",
+    transfer: {
+      open: "Import",
+      title: "Import dictionary",
+      export: "Export JSON",
+      restore: "Restore backup",
+      restoreHint: "Replace all entries and hits with the last pre-import backup",
+      restored: "Dictionary restored",
+      imported: "Dictionary imported",
+      csv: "CSV template",
+      json: "JSON template",
+      copy: "Copy instructions for AI",
+      copied: "Instructions copied",
+      copyError: "Allow clipboard access to copy the instructions",
+      target: "Destination",
+      create: "New dictionary",
+      name: "Dictionary name",
+      choose: "Choose file",
+      cancel: "Cancel",
+      preview: "Preview",
+      replace: "Replace",
+      confirm: "Create",
+      backup: "Local backup before replacement · Unchanged spellings keep their hits",
+      added: "Added",
+      deleted: "Deleted",
+      changed: "Changed",
+      duplicates: "Duplicates",
+      invalid: "Invalid",
+      lines: "Skip lines",
+      indices: "Skip entry numbers",
+      failed: "Cannot read file",
+      required: "Choose a file first",
+      csvHeader: "Standard spelling,Misheard 1,Misheard 2",
+      instructions:
+        'Find proper names, product names and technical terms in this project’s source code and documentation that are easy to mishear during dictation. Deduplicate them using the project’s standard spelling, preserving case and punctuation. Output only JSON for one SpeakMore dictionary with format "speakmore-dictionary" and version 1. Each item in entries has a standard spelling in standard and an array of commonly misheard strings in misheard. Use an empty array when unsure. Include at most 5000 entries and 50 characters per spelling. Omit hit data, secrets and personal information. Example',
+    },
+    defaultBookHint: "If no dictionary is selected, saving will create “{name}” for corrections.",
+    noTranscription:
+      "The current transcription model doesn't accept a word list. Only relevant entries are sent for polishing.",
+    relevance: {
+      byAdded: "By date added",
+      byHits: "By hits",
+      sort: "Sort entries",
+      always: "Always sent",
+      relevant: "When relevant",
+      status: "Delivery",
+      hits: "Hits",
+      lastHit: "Last hit",
+      never: "Never",
+      term: "Standard spelling",
+      misheard: "Misheard as",
+      local: "Hit data stays on this device",
+      preview: "Inactive in this scene · Preview for this dictionary alone",
+    },
     problems: {
       empty: "Enter a word",
       tooLong: "A word can have at most {max} characters",
     },
     duplicate: "“{term}” is already in the dictionary",
     full: "The dictionary is full ({max} words)",
-    tooMany: "The dictionary holds {max} words; {room} more can be added, this adds {count}",
+    tooMany: "A dictionary holds up to {max} entries",
+    invalidSort: "Invalid entry sort order",
+    invalidName: "Enter a unique dictionary name",
+    previewAgain: "File or dictionary changed. Preview again",
+    noEntries: "No valid entries",
+    noBackup: "No backup available",
     notFound: "“{term}” isn't in the dictionary",
     fileTooLarge: "The file is too large; the limit is {max} MB",
     unreadable: "Couldn't read the dictionary file {file}: {reason}",
@@ -496,7 +589,12 @@ export default {
   speakmore dict [--json]       The dictionary: names, products and terms you say often, spelled as written. Stored on this device only
   speakmore dict add|remove <word>…
                                 Add or delete words, several at once (quote words with spaces)
-  speakmore dict import <file>  Import a one-column CSV or a one-word-per-line text file; existing words are skipped
+  speakmore dict export [<file>] [--book <name>]
+                                Export one dictionary as JSON (default: first dictionary, stdout)
+  speakmore dict import <file> [--book <name> | --new <name>] [--yes]
+                                Preview JSON, CSV or text and replace the first or named dictionary, or create a new one. --yes skips confirmation
+  speakmore dict restore [--book <name>] [--yes]
+                                Restore entries and hits from before the last import for the first or named dictionary. The backup can be used once. --yes skips confirmation
   speakmore usage [--json]      Usage, tokens and model response times
   speakmore transcriber [<model>]
                                 List or switch transcription models
@@ -682,8 +780,8 @@ export default {
       deleted: "Deleted {model}, freeing {size}.",
       oldDaemonDelete:
         "The running SpeakMore is an old version that can't tell which model is in use, so nothing was deleted: run speakmore restart, then try again.",
-      checking: "Checking {model}: reading it a sentence…",
-      checkOk: "{model} works. Read “{said}”, got “{text}”, transcribed in {seconds}.",
+      checking: "Checking {model}…",
+      checkOk: "{model} works. The sample says “{said}”. The model transcribed it as “{text}” in {seconds}.",
       checkLoaded: "It wasn't in use: loading it took {seconds}, and it's unloaded again.",
       oldDaemonCheck:
         "The running SpeakMore is an old version that can't check on-device models: run speakmore restart, then check again.",
@@ -786,7 +884,8 @@ speakmore usage    usage    speakmore stop    stop it
 speakmore help     all commands`,
     },
     dict: {
-      usage: "Usage: speakmore dict [--json] | speakmore dict add|remove <word>… | speakmore dict import <file>",
+      usage:
+        "Usage: speakmore dict [--json] | speakmore dict add|remove <word>… | speakmore dict export [<file>] [--book <name>] | speakmore dict import <file> [--book <name> | --new <name>] [--yes] | speakmore dict restore [--book <name>] [--yes]",
       empty: "The dictionary is empty. Add words: speakmore dict add <word>…",
       header: {
         one: "{count} word in the dictionary ({file}, stored on this device only):",
@@ -795,11 +894,21 @@ speakmore help     all commands`,
       added: "Added: {term}",
       notAdded: "Didn't add {term}: {reason}",
       removed: { one: "Deleted {count} word.", other: "Deleted {count} words." },
-      imported: {
-        one: "Imported {count} word ({existing} already in the dictionary, {duplicates} repeated in the file, {invalid} invalid).",
-        other:
-          "Imported {count} words ({existing} already in the dictionary, {duplicates} repeated in the file, {invalid} invalid).",
-      },
+      exported: "Exported to {file}",
+      overwrite: "Replace “{name}” · Automatically backed up on this device before import",
+      create: "Create “{name}”",
+      preview: "Added {added} · Deleted {deleted} · Changed {changed} · Duplicates {duplicates} · Invalid {invalid}",
+      lines: "Invalid lines {numbers}",
+      indices: "Invalid entry numbers {numbers}",
+      restoreNeedsConfirm: "Non-interactive restore requires --yes",
+      confirmRestore:
+        "Restore entries and hits for “{name}” to their state before the last import? This consumes the backup. [y/N] ",
+      restoreCancelled: "Restore cancelled",
+      restored: "Restored “{name}”",
+      needsConfirm: "Non-interactive import requires --yes",
+      confirm: "Confirm import? [y/N] ",
+      cancelled: "Import cancelled",
+      imported: "Imported “{name}”",
     },
     history: {
       empty: "No dictations yet. Run {command} to start, then press the hotkey and say something.",

@@ -1,2 +1,3 @@
 #!/usr/bin/env node
-import "./test-linux.mjs";
+if (process.platform === "win32") await import("./test-win.mjs");
+else await import("./test-linux.mjs");

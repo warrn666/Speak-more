@@ -61,39 +61,46 @@ test("存进去的记录能原样读出来，新的在前；目录不存在会�
   history.close();
 });
 
-test("新建 recent.db 即 v1，用量记录成败且只接受四种用途，不存花费", (t) => {
+test("新建 recent.db 即 v1，用量记录成败且只接受四种用途，不存花费", () => {
   const path = join(dir, "recent.db");
   const history = openHistory(path);
-  t.after(() => history.close());
-  const db = new DatabaseSync(path, { readOnly: true });
-  t.after(() => db.close());
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 1);
-  const columns = db
-    .prepare("PRAGMA table_info(model_calls)")
-    .all()
-    .map(({ name }) => name);
-  assert.ok(columns.includes("succeeded"));
-  assert.ok(!columns.includes("cost_usd"));
-  for (const purpose of ["transcribe", "polish", "correct", "try"]) history.addCall(call({ purpose }));
-  for (const purpose of ["dictation", "lookup", "check", "cache"]) {
-    assert.throws(() => history.addCall(call({ purpose })), /CHECK/);
+  let db;
+  try {
+    db = new DatabaseSync(path, { readOnly: true });
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 1);
+    const columns = db
+      .prepare("PRAGMA table_info(model_calls)")
+      .all()
+      .map(({ name }) => name);
+    assert.ok(columns.includes("succeeded"));
+    assert.ok(!columns.includes("cost_usd"));
+    for (const purpose of ["transcribe", "polish", "correct", "try"]) history.addCall(call({ purpose }));
+    for (const purpose of ["dictation", "lookup", "check", "cache"]) {
+      assert.throws(() => history.addCall(call({ purpose })), /CHECK/);
+    }
+  } finally {
+    db?.close();
+    history.close();
   }
 });
 
 test("常驻空闲时失败录音满七天自动删除，保留失败记录", (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout", "setInterval"], now: Date.parse(entry().createdAt) });
   const history = openHistory(join(dir, "recent.db"), { recordingsDir: dir });
-  t.after(() => history.close());
-  const audioFile = "12345678-1234-1234-1234-123456789abc.wav";
-  const path = join(dir, audioFile);
-  writeFileSync(path, "audio");
-  history.add(entry({ status: "failed", audioFile }));
-  t.mock.timers.tick(7 * 86400000 - 1);
-  assert.ok(existsSync(path));
-  t.mock.timers.tick(1);
-  assert.equal(existsSync(path), false);
-  assert.equal(history.get("a1").status, "failed");
-  assert.equal(history.get("a1").audioFile, null);
+  try {
+    const audioFile = "12345678-1234-1234-1234-123456789abc.wav";
+    const path = join(dir, audioFile);
+    writeFileSync(path, "audio");
+    history.add(entry({ status: "failed", audioFile }));
+    t.mock.timers.tick(7 * 86400000 - 1);
+    assert.ok(existsSync(path));
+    t.mock.timers.tick(1);
+    assert.equal(existsSync(path), false);
+    assert.equal(history.get("a1").status, "failed");
+    assert.equal(history.get("a1").audioFile, null);
+  } finally {
+    history.close();
+  }
 });
 
 test("按 id 取一条：和列表里的那一项一样，带上用量和用到的型号；没有的是 null", () => {

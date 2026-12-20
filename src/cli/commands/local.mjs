@@ -32,7 +32,7 @@ export async function transcriber(args, io) {
     yes: { type: "boolean", short: "y", default: false },
   });
   const [first, second, ...extra] = positionals;
-  const install = localAsrInstallCommand(io.packageDir);
+  const install = io.t.text(localAsrInstallCommand(io.packageDir));
   function selection(value) {
     const changes = checked(io, {
       transcriber: value,
@@ -117,7 +117,7 @@ function listTranscribers(io, status) {
   io.out(renderTranscribers(view, renderOptions(io)));
 }
 
-/** 检查一个本机模型：交给后台应用念一句、转一次（没在用的它会临时装上，查完卸掉）。后台没在运行先启动 */
+/** 检查一个本机模型：让后台应用转写随包的语音样本（没在用的它会临时装上，查完卸掉）。后台没在运行先启动 */
 async function checkTranscriber(io, id) {
   const model = findModel(id);
   await ensureRunning(io);

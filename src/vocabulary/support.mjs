@@ -1,3 +1,4 @@
+import { relevantEntries } from "./relevance.mjs";
 import { termLength } from "./terms.mjs";
 
 // 一个模型怎么收词表（做法）、收多少（上限）。各家、甚至同一家的不同模型收法都不一样，所以拆成三层：
@@ -5,7 +6,7 @@ import { termLength } from "./terms.mjs";
 //        本机模型       models/catalog.mjs
 //        云端转写       server/asr/cloud/vendors.mjs
 //        原生识别、润色  都是读提示词的大模型，统一写进提示词（PROMPT_VOCABULARY）
-//   2. 按上限挑出这一次送哪些词：fitTerms，各家共用，按词典的先后挑
+//   2. 按上限挑出这一次送哪些词：fitTerms，各家共用，按传入的优先级挑
 //   3. 挑出来的词放进请求的哪里：各家的适配器自己知道（按做法查自己的表），别处不管
 // 改一个模型的收法只改它在清单里那一项；改挑词的规矩只改 fitTerms；改一家的请求格式只改那一家的适配器。
 //
@@ -63,7 +64,7 @@ export const PROMPT_VOCABULARY = vocabularySupport("prompt", { maxTerms: 300, ma
 const budgetLength = (term) => [...term].reduce((sum, char) => sum + (char.codePointAt(0) > 0xffff ? 4 : 1), 0);
 
 /**
- * 按这个模型的上限，从词典里挑出这一次要送的词。按词典的先后挑：排在前面的先进；
+ * 按这个模型的上限，从词典里挑出这一次要送的词。按传入的优先级挑：排在前面的先进；
  * 这一家不收的、放不下的跳过，后面短的还放得下就接着放
  * @param {readonly string[]} terms 词典里的词，规整过、不重复
  * @param {ReturnType<typeof vocabularySupport> | null | undefined} support 这个模型不收词表时是空的
@@ -90,8 +91,8 @@ export function fitTerms(terms, support) {
 export const standardTerms = (entries) => entries.map((entry) => (typeof entry === "string" ? entry : entry.standard));
 
 /** @param {Vocabulary} entries */
-export function fitPromptTerms(entries) {
-  const lines = entries.map((entry) => {
+export function fitPromptTerms(entries, transcript) {
+  const lines = relevantEntries(entries, transcript).map((entry) => {
     if (typeof entry === "string") return entry;
     const { standard, misheard } = entry;
     return misheard.length ? `${standard}（常被听成：${misheard.join("、")}）` : standard;

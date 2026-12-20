@@ -38,7 +38,7 @@ export const CLOUD_TRANSCRIBERS = Object.freeze([
   Object.freeze({
     ...findVendor("bailian"),
     defaultModel: "qwen3-asr-flash",
-    // 2026-10-16 拿一段 23 秒、一段 55 秒的录音逐个实测过：都是一次请求回整段，1.5–1.8 秒。
+    // 两个同步模型都限 5 分钟。180 秒的 16 kHz 单声道 WAV 编成 base64 约 7.7 MB，低于 qwen3-asr-flash 的 10 MB 上限。
     // wire 是走哪套接口（适配器按它拼请求）：chat 是 OpenAI 兼容的 Chat Completions，dashscope 是百炼自己的
     // multimodal-generation。qwen-audio、fun-asr 在兼容接口上回 404 或 400 "format is empty"，只能走后者
     models: Object.freeze(
@@ -48,6 +48,7 @@ export const CLOUD_TRANSCRIBERS = Object.freeze([
           id: "qwen3-asr-flash",
           name: "Qwen3 ASR Flash",
           wire: "chat",
+          maxSeconds: 180,
           vocabulary: vocabularySupport("context", { maxChars: 1000 }),
         },
         // 即时热词：一次最多 2000 个
@@ -55,6 +56,7 @@ export const CLOUD_TRANSCRIBERS = Object.freeze([
           id: "qwen-audio-3.1-asr-flash",
           name: "Qwen Audio 3.1 ASR Flash",
           wire: "dashscope",
+          maxSeconds: 180,
           vocabulary: BAILIAN_HOTWORDS,
         },
       ].map((model) => Object.freeze({ ...model, maker: "qwen" })),

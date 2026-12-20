@@ -1,31 +1,27 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { msg } from "../i18n/index.mjs";
 import { saveAutostart } from "../storage/settings.mjs";
+import { loginService } from "./desktop-service.mjs";
 
-// 与 RPM 用户单元对齐时只改这里。
-const unit = "speakmore.service";
-const run = (action) => promisify(execFile)("systemctl", ["--user", action, unit], { timeout: 3000 });
-
-export function createAutostart(file, firstRun) {
+export function createAutostart(file, firstRun, options) {
+  const service = loginService(options);
   let enabled = false;
   let error = "";
   async function apply(value) {
     try {
-      await run(value ? "enable" : "disable");
+      await service.set(value);
       enabled = value;
       error = "";
     } catch {
-      error = "登录时启动设置失败，请检查 systemd 用户服务";
+      error = service.failure;
     }
   }
 
   async function initialize() {
     if (firstRun) return apply(true);
     try {
-      await run("is-enabled");
-      enabled = true;
-    } catch (cause) {
-      if (cause.stdout?.trim() !== "disabled") error = "无法读取登录时启动状态";
+      enabled = await service.read();
+    } catch {
+      error = msg("autostart.readFailed");
     }
   }
 

@@ -19,11 +19,16 @@ if (process.env.READY_DELAY) await new Promise((resolve) => setTimeout(resolve, 
 const stored = JSON.parse(process.env.FAKE_SECRETS);
 const secrets = new Map(Object.entries(stored ?? {}));
 const available = (level) => ({ available: true, level });
+const target = process.env.FAKE_TARGET;
 emit({
   event: "ready",
   version: 1,
-  followMode: { available: true },
+  ...(process.platform === "linux" && { followMode: { available: true } }),
   capabilities: {
+    ...(target && {
+      targetWindow:
+        target === "unsupported" ? { available: false, level: "none", reason: "no_kwin" } : available("kwin"),
+    }),
     hotkeys: available("global"),
     paste: available(process.env.FAKE_PASTE),
     selection: available(process.env.FAKE_SELECTION_LEVEL ?? "direct"),
@@ -63,6 +68,17 @@ createInterface({ input: process.stdin })
       if (cmd === "secretSet") secrets.set(provider, value);
       else secrets.delete(provider);
       emit({ event: "secret", id, ok: true });
+    }
+    if (cmd === "captureTarget" && target !== "captureTimeout") {
+      if (target === "captureFailed") emit({ event: "targetCaptured", id, target: null, reason: "failed" });
+      else emit({ event: "targetCaptured", id, target: target === "invalidTarget" ? "" : "window-A" });
+    }
+    if (cmd === "pasteTarget" && target !== "timeout") {
+      if (target === "focusLost") emit({ event: "targetPasted", id, ok: true, focusRestored: false });
+      else if (target === "success") emit({ event: "targetPasted", id, ok: true });
+      else if (target === "failed")
+        emit({ event: "targetPasted", id, ok: false, reason: "failed", focusRestored: true });
+      else emit({ event: "targetPasted", id, ok: false, reason: target });
     }
     if (cmd === "record") {
       emit({ event: "recording", id });

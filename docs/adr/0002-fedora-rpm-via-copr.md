@@ -1,5 +1,9 @@
 # Linux 上只出 RPM，经 COPR 发布，不用 Flatpak
 
+> Fedora RPM 目前通过 GitHub Releases 分发。
+
+本文仅涉及 Linux。macOS 和 Windows 的测试版分发见 [ADR 0003](0003-macos-windows-beta-in-patch-release.md)。
+
 Fedora 上只发 x86_64 的 RPM，放在自己的 COPR 仓库里，用户启用一次后跟着 dnf 更新；程序本身不检查新版本。Node 用系统的 `nodejs`，npm 依赖在构建时打进包里。本机转写的原生库和跟手模式的 udev 规则各拆成一个可选子包，默认都不装：前者体积大且本机转写默认不启用，后者会让会话里任何程序都能读写所有按键。
 
 ## Considered Options

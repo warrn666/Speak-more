@@ -8,6 +8,14 @@ import { pathToFileURL } from "node:url";
 import { openHistory } from "../../src/storage/history.mjs";
 import { resolvePaths } from "../../src/storage/paths.mjs";
 
+const isolatedHome = (dir) => ({
+  HOME: dir,
+  USERPROFILE: dir,
+  APPDATA: "",
+  LOCALAPPDATA: "",
+  XDG_CONFIG_HOME: "",
+  XDG_DATA_HOME: "",
+});
 const BIN = resolve(import.meta.dirname, "..", "..", "bin", "speakmore.mjs");
 
 // 管道那头关掉时 Windows 报的不是 EPIPE 那一套，而且没有 head 和 bash 可用：只在 macOS 上查
@@ -34,7 +42,7 @@ test("输出接到 head 这类只读开头就关掉的程序上：安静地结�
   const result = spawnSync(
     "/bin/bash",
     ["-c", 'set -o pipefail; "$0" "$1" history -n 400 --json | head -c 10 >/dev/null', process.execPath, BIN],
-    { encoding: "utf8", env: { ...process.env, HOME: dir, XDG_CONFIG_HOME: "", XDG_DATA_HOME: "" } },
+    { encoding: "utf8", env: { ...process.env, ...isolatedHome(dir) } },
   );
   assert.equal(result.stderr, "");
   assert.equal(result.status, 0);
@@ -47,7 +55,7 @@ test("说什么语言：设置里写了就用它；跟随系统时看终端的 L
   const helpIn = (env) =>
     spawnSync(process.execPath, [BIN, "help"], {
       encoding: "utf8",
-      env: { ...base, HOME: dir, XDG_CONFIG_HOME: "", XDG_DATA_HOME: "", ...env },
+      env: { ...base, ...isolatedHome(dir), ...env },
     }).stdout.split("\n")[0];
 
   assert.equal(helpIn({ LANG: "zh_CN.UTF-8" }), "SpeakMore：按一下热键说话，润色好的文字贴进当前输入框。");
@@ -86,7 +94,7 @@ test("Node 太旧：按终端的语言说要哪个版本；旧到连文案那一
     // --import 认的是网址：Windows 上的盘符路径要先换成 file://
     return spawnSync(process.execPath, ["--import", pathToFileURL(preload).href, BIN, "help"], {
       encoding: "utf8",
-      env: { ...base, HOME: dir, XDG_CONFIG_HOME: "", XDG_DATA_HOME: "", LANG },
+      env: { ...base, ...isolatedHome(dir), LANG },
     });
   };
 

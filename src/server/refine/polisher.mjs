@@ -54,14 +54,14 @@ export function createPolisher({
     /**
      * @param {string} transcript 转出来的原文
      * @param {{ task: object, purpose?: "polish" | "correct" | "try", signal?: AbortSignal, audioId?: string, vocabulary?: import("../../vocabulary/support.mjs").Vocabulary }} options
-     *   task：这一次的任务；vocabulary：用户词典，按先后（按大模型提示词的上限挑好，交给任务写进系统提示词）
+     *   task：这一次的任务；vocabulary：用户词典，按转写原文筛选（按大模型提示词的上限挑好，交给任务写进系统提示词）
      * @returns {Promise<{ text: string, source: string | null }>} 任务收好的成品；原文是空的、
      *   或者模型判断没有要输入的内容时 text 是空字符串
      */
     async polish(transcript, { task, purpose = "polish", signal, audioId = null, vocabulary = [] }) {
       // 没转出字（静音、只有噪声）就不必花这一次请求
       if (transcript.trim() === "") return { text: "", source: null };
-      const terms = fitPromptTerms(vocabulary);
+      const terms = fitPromptTerms(vocabulary, transcript);
       if (vocabulary.length > 0) {
         log.info("vocabulary_fitted", { audio_id: audioId, hop: "polish", sent: terms.length, of: vocabulary.length });
       }

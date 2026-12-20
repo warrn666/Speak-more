@@ -96,7 +96,8 @@ export function rejectReason(codes, { action, platform }) {
   }
   // 只有左边修饰键的：⌘C、⇧⌘Z、Ctrl+C、Alt+Tab 都从它按起，按下就开始录音的话，平时用快捷键会频繁误触发。
   // 带普通键的组合（左⌥空格）、有右边修饰键或 fn 的不算
-  if (codes.every((code) => LEFT.includes(code))) return msg("binding.leftOnly");
+  if (codes.every((code) => LEFT.includes(code)))
+    return msg(os === "win32" ? "binding.winLeftOnly" : "binding.leftOnly");
   return null;
 }
 

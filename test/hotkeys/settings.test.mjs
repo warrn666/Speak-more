@@ -81,6 +81,27 @@ test("它叫什么：几个组合的键帽按“或”并列；说明按动作�
   assert.match(zhMac.text(mac["hotkey.cancel"].describe), /「取消听写」的快捷键/);
 });
 
+test("Windows 拒绝单按左 Alt 时，键帽和举例都用 Windows 键名", () => {
+  const dictate = win["hotkey.dictate"];
+  for (const [locale, key] of [
+    ["zh-CN", "左 Alt"],
+    ["zh-TW", "左 Alt"],
+    ["en", "Left Alt"],
+  ]) {
+    const t = createTranslator(locale, "win32");
+    assert.throws(
+      () => dictate.check(dictate.parse("AltLeft"), settingsWith(win)),
+      (error) => {
+        const message = t.text(error.problem);
+        assert.ok(message.startsWith(key), message);
+        assert.match(message, /Ctrl\+C/);
+        assert.doesNotMatch(message, /Option|Command|⌘|⌥|fn/);
+        return true;
+      },
+    );
+  }
+});
+
 test("写入前的检查：系统保留、这个系统没有、和别的动作撞了都不让存；只有提醒时照存并带回提醒", () => {
   const check = (settings, name, value) => settings[name].check(settings[name].parse(value), settingsWith(settings));
   assert.throws(() => check(mac, "hotkey.dictate", "MetaRight+KeyC"), said(zhMac, /右⌘ C：⌘ 加打字的键/));

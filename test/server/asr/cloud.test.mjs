@@ -4,7 +4,7 @@ import { createTranslator } from "../../../src/i18n/index.mjs";
 import { createClient } from "../../../src/server/asr/cloud/bailian.mjs";
 import { createCloudTranscriber } from "../../../src/server/asr/cloud/transcriber.mjs";
 import { CLOUD_TRANSCRIBERS, cloudModelOf, cloudTranscriberOf } from "../../../src/server/asr/cloud/vendors.mjs";
-import { encodeWav } from "../../../src/server/audio/pcm.mjs";
+import { decodeWav, encodeWav } from "../../../src/server/audio/pcm.mjs";
 import { fitTerms, VOCABULARY_KINDS } from "../../../src/vocabulary/support.mjs";
 
 const zh = createTranslator("zh-CN");
@@ -154,6 +154,59 @@ test("转写器：录音编成 wav 交出去、记一笔账；报错分好类往
   assert.equal(error.kind, "key");
   assert.match(zh.text(error.problem), /无效/);
 });
+
+async function transcribeBailian(model, samples) {
+  const durations = [];
+  const billed = [];
+  const transcriber = await createCloudTranscriber({
+    choice: { vendor: "bailian", model },
+    apiKey: "k",
+    log,
+    onCall: ({ audioSeconds }) => billed.push(audioSeconds),
+    async fetch(_url, init) {
+      const body = JSON.parse(init.body);
+      const { data } = (body.input ?? body).messages.at(-1).content[0].input_audio;
+      const wav = decodeWav(Buffer.from(data.split(",")[1], "base64"));
+      const index = durations.length;
+      durations.push(wav.samples.length / wav.sampleRate);
+      // 第一段最后返回，验证原文按录音顺序拼接。
+      if (index === 0) await new Promise((resolve) => setImmediate(resolve));
+      const text = "甲乙丙丁"[index];
+      return Response.json(body.input ? { output: { text } } : { choices: [{ message: { content: text } }] });
+    },
+  });
+  const { text } = await transcriber.transcribe(samples);
+  return { durations, billed, text };
+}
+
+for (const model of ["qwen3-asr-flash", "qwen-audio-3.1-asr-flash"]) {
+  test(`百炼 ${model}：180 秒整段转写，超过 180 秒按停顿切段、逐段记用量，原文按顺序拼接`, async () => {
+    const rate = 16_000;
+    const samples = new Float32Array(540 * rate).fill(0.1);
+    const pauses = [120, 250, 400];
+    for (const start of pauses) samples.fill(0, start * rate, (start + 1) * rate);
+
+    const short = await transcribeBailian(model, samples.subarray(0, 180 * rate));
+    assert.deepEqual(short.durations, [180]);
+    const over = await transcribeBailian(model, samples.subarray(0, 180 * rate + 1));
+    assert.equal(over.durations.length, 2);
+
+    const { durations, billed, text } = await transcribeBailian(model, samples);
+    assert.equal(durations.length, 4);
+    let end = 0;
+    for (const [i, seconds] of durations.entries()) {
+      assert.ok(seconds > 0 && seconds <= 180, `第 ${i + 1} 段长 ${seconds} 秒`);
+      end += seconds;
+      if (i < pauses.length) assert.ok(end >= pauses[i] && end <= pauses[i] + 1, `切在 ${end} 秒`);
+    }
+    assert.equal(end, 540);
+    assert.equal(text, "甲乙丙丁");
+    assert.deepEqual(
+      billed.toSorted((a, b) => a - b),
+      durations.toSorted((a, b) => a - b),
+    );
+  });
+}
 
 test("百炼：回了 2xx 却找不到原文，说明接口和这里对不上，照实报错，不当成没听到声音", async () => {
   for (const [model, body] of [

@@ -62,7 +62,7 @@
           <button id="recent-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-history"/></svg>最近听写</button>
           <button id="usage-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-zap"/></svg>用量</button>
           <button id="hotkeys-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg>热键</button>
-          <button id="follow-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-laptop"/></svg>跟手模式</button>
+          <!-- follow --><button id="follow-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-laptop"/></svg>跟手模式</button><!-- /follow -->
         </nav>
         <div class="startup">
           <label class="row">登录时启动<input type="checkbox" id="startup" class="switch"></label>
@@ -144,6 +144,10 @@
           <p>按一下听写热键开始录音，再按一下结束。</p>
           <div id="hotkey-list" class="style-panel"></div>
           <p id="hotkey-info" role="status"></p>
+          <div id="target-window" class="style-panel" hidden>
+            <label class="row" for="target-switch"><span id="target-label">锁定开始听写时的窗口</span><input id="target-switch" class="switch" type="checkbox" aria-describedby="target-info"></label>
+            <p id="target-info"></p>
+          </div>
           <div id="hotkey-error" role="alert"></div>
           <footer id="binding-actions" hidden>
             <button class="button" type="button" id="next-step">跳过</button>
@@ -173,7 +177,7 @@
             <button class="button" type="button" id="finish">跳过</button>
           </footer>
         </section>
-        <section id="follow" hidden>
+        <!-- follow --><section id="follow" hidden>
           <header class="row">
             <h1><label for="follow-switch">跟手模式</label></h1>
             <input id="follow-switch" type="checkbox" class="switch" aria-describedby="follow-status">
@@ -207,7 +211,7 @@
             <div id="follow-record-error" role="alert"></div>
             <footer><button id="follow-close" class="button" type="button">取消录制</button></footer>
           </dialog>
-        </section>
+        </section><!-- /follow -->
         <section id="capabilities" hidden>
           <div class="row">
             <h1>能力状态</h1>
@@ -327,15 +331,49 @@
           <button type="button" id="back-books" hidden><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>专有词典</button>
           <header class="row">
             <h1 id="vocabulary-title">专有词典</h1>
+            <button type="button" class="button" id="import-open" disabled></button>
             <button type="button" class="button primary" id="vocabulary-add" disabled>
               <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
               <span id="vocabulary-add-label">新建词典</span>
             </button>
           </header>
-          <p id="vocabulary-hint"></p>
+          <p id="vocabulary-transcription" hidden></p>
+          <div class="row" id="vocabulary-tools">
+            <p id="vocabulary-hint"></p>
+            <fieldset class="segmented" id="vocabulary-sort" hidden>
+              <label><input type="radio" name="entry-sort" value="added" checked><span>按添加时间</span></label>
+              <label><input type="radio" name="entry-sort" value="hits"><span>按命中次数</span></label>
+            </fieldset>
+          </div>
           <div id="vocabulary-error" role="alert"></div>
           <div class="style-panel" id="vocabulary-list"></div>
           <template id="book-icon"><span class="style-icon"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg></span></template>
+          <dialog id="import-dialog" aria-labelledby="import-title">
+            <h2 id="import-title" data-copy="title">导入专有词典</h2>
+            <div class="import-actions">
+              <button type="button" class="button" id="csv-template" data-copy="csv"></button>
+              <button type="button" class="button" id="json-template" data-copy="json"></button>
+              <button type="button" class="button" id="ai-copy" data-copy="copy"></button>
+            </div>
+            <label for="import-target" data-copy="target">导入到</label>
+            <select class="select" id="import-target" autofocus></select>
+            <input id="import-name" autocomplete="off" hidden>
+            <div class="import-actions">
+              <button type="button" class="button" id="import-choose" data-copy="choose"></button>
+              <input type="file" id="import-file" accept=".csv,.json,.txt,.tsv" hidden>
+              <span id="import-filename"></span>
+            </div>
+            <div id="import-preview" role="status" hidden>
+              <div id="import-counts"></div>
+              <p id="import-skipped"></p>
+            </div>
+            <small id="import-backup" data-copy="backup"></small>
+            <div id="import-error" role="alert"></div>
+            <footer>
+              <button type="button" class="button plain" id="import-cancel" data-copy="cancel"></button>
+              <button type="button" class="button primary" id="import-submit"></button>
+            </footer>
+          </dialog>
           <dialog id="vocabulary-dialog" aria-labelledby="vocabulary-edit-title">
             <form id="vocabulary-form" autocomplete="off" novalidate>
               <h2 id="vocabulary-edit-title">新建词典</h2>

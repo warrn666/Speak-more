@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { hotkeySettings } from "../hotkeys/settings.mjs";
 import { findLocale, LOCALES, LocalizedError, msg, problemOf, SYSTEM_LOCALE } from "../i18n/index.mjs";
 import { DEFAULT_SOURCE, MODELS, SOURCES } from "../models/catalog.mjs";
+import { hostPlatform } from "../platform.mjs";
 import { CLOUD_TRANSCRIBERS, cloudTranscriberOf } from "../server/asr/cloud/vendors.mjs";
 import {
   formatChatChoice,
@@ -58,7 +59,7 @@ const customAddress = (env) => ({
 
 export const SETTINGS = {
   // 每个动作一项 hotkey.<动作>：按动作目录生成
-  ...hotkeySettings(process.platform),
+  ...hotkeySettings(hostPlatform),
   bailianRegion: {
     env: "SPEAKMORE_BAILIAN_REGION",
     default: "beijing",
@@ -344,7 +345,7 @@ export function routeOf(settings) {
   };
 }
 
-// 用户单元的实际状态以 systemd 为准，记录显式选择以免下次启动重复引导和 enable。
+// 登录启动项的实际状态以系统为准，记录显式选择以免下次启动重复引导和启用。
 export function saveAutostart(file, enabled) {
   writeFile(file, { ...readFile(file), autostart: enabled });
 }
@@ -365,4 +366,21 @@ export function readFollowMode(file) {
 
 export function saveFollowMode(file, followMode) {
   writeFile(file, { ...readFile(file), followMode });
+}
+
+export function readVocabularySort(file) {
+  return readFile(file).vocabularySort === "hits" ? "hits" : "added";
+}
+
+export function saveVocabularySort(file, sort) {
+  if (sort !== "added" && sort !== "hits") throw new LocalizedError(msg("vocabulary.invalidSort"));
+  writeFile(file, { ...readFile(file), vocabularySort: sort });
+}
+
+export function readLockTargetWindow(file) {
+  return readFile(file).lockTargetWindow !== false;
+}
+
+export function saveLockTargetWindow(file, enabled) {
+  writeFile(file, { ...readFile(file), lockTargetWindow: enabled });
 }

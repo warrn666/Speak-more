@@ -1,8 +1,13 @@
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LocalizedError, msg } from "../i18n/index.mjs";
+import { hostPlatform, isWindows } from "../platform.mjs";
+import { fitTerms } from "../vocabulary/support.mjs";
 import {
+  DEFAULT_BOOK_NAME,
   decodeImport,
+  dictionaryFile,
   MAX_IMPORT_BYTES,
   MAX_TERM_LENGTH,
   MAX_TERMS,
@@ -11,9 +16,10 @@ import {
   termKey,
   termProblem,
 } from "../vocabulary/terms.mjs";
+import { restrictToOwner } from "./owner-only.mjs";
 
-// 新词条排在每本词典最前面，送给模型时优先。每次操作重新读，命令行和设置页共用一份数据。
-const newBook = (name = "我的词条") => ({ id: crypto.randomUUID(), name, entries: [] });
+// 新词条排在每本词典最前面。每次操作重新读，命令行和设置页共用一份数据。
+const newBook = (name = DEFAULT_BOOK_NAME) => ({ id: crypto.randomUUID(), name, entries: [] });
 const standardOf = (entry) => entry.standard;
 
 /** Windows 上目标文件正被别的程序开着（杀毒软件扫描、搜索索引）时换不上，报的是这几种，过一会儿就好 */
@@ -25,13 +31,13 @@ const RETRY_WAITS = [10, 20, 40, 80, 160, 250];
  * 把写好的临时文件换成正式的。Windows 上目标正被别的程序开着时会被拒（别的程序允许删除共享也一样），
  * 隔一会儿再试（graceful-fs 也是这么做的）；别的系统、别的错误照原样抛
  */
-export function replaceFile(from, to, { rename = renameSync, platform = process.platform, waits = RETRY_WAITS } = {}) {
+export function replaceFile(from, to, { rename = renameSync, platform = hostPlatform, waits = RETRY_WAITS } = {}) {
   for (let attempt = 0; ; attempt += 1) {
     try {
       rename(from, to);
       return;
     } catch (error) {
-      if (platform !== "win32" || attempt >= waits.length || !BUSY.has(error?.code)) throw error;
+      if (!isWindows(platform) || attempt >= waits.length || !BUSY.has(error?.code)) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waits[attempt]);
     }
   }
@@ -90,18 +96,56 @@ function dictionariesForDictation(items, ids) {
   });
 }
 
+const DAY = 86400000;
+const recentHits = (entry, now) => (entry.recentHits ?? []).filter((at) => at >= now - 30 * DAY && at <= now);
+
+// 整词边界只检查标准写法的两端，保留词条内部的空格和标点。
+function hitIn(text) {
+  const lower = text.toLowerCase();
+  return (standard) => {
+    if (!/\p{Script=Latin}/u.test(standard)) return text.includes(standard);
+    const word = standard.toLowerCase();
+    for (let i = lower.indexOf(word); i !== -1; i = lower.indexOf(word, i + 1)) {
+      if (/[\p{Script=Latin}\p{N}]$/u.test(lower.slice(0, i))) continue;
+      if (!/^[\p{Script=Latin}\p{N}]/u.test(lower.slice(i + word.length))) return true;
+    }
+    return false;
+  };
+}
+
+function priority(entry, now) {
+  return {
+    fresh: Number(entry.addedAt > now - 7 * DAY && entry.addedAt <= now),
+    count: recentHits(entry, now).length,
+    last: entry.lastHitAt ?? 0,
+  };
+}
+
+function comparePriority(a, b) {
+  return b.fresh - a.fresh || b.count - a.count || b.last - a.last;
+}
+
 // 同一标准写法保留先遇到的拼写，合并各词典的听错写法，不改变原词条。
-function mergedEntries(books) {
+function mergedEntries(books, now) {
   const entries = new Map();
   for (const book of books) {
-    for (const { standard, misheard } of book.entries) {
+    for (const entry of book.entries) {
+      const { standard, misheard } = entry;
       const key = termKey(standard);
       if (!entries.has(key)) entries.set(key, { standard, variants: new Map() });
-      const { variants } = entries.get(key);
+      const merged = entries.get(key);
+      // 跨词典重复的词取较高顺位，避免同一次听写重复加权。
+      if (now !== undefined) {
+        const rank = priority(entry, now);
+        if (!merged.rank || comparePriority(rank, merged.rank) < 0) merged.rank = rank;
+      }
+      const { variants } = merged;
       for (const term of misheard) variants.set(termKey(term), term);
     }
   }
-  return Array.from(entries.values(), ({ standard, variants }) => ({ standard, misheard: [...variants.values()] }));
+  const ordered = [...entries.values()];
+  if (now !== undefined) ordered.sort((a, b) => comparePriority(a.rank, b.rank));
+  return ordered.map(({ standard, variants }) => ({ standard, misheard: [...variants.values()] }));
 }
 
 function validateDictionaries(items, file) {
@@ -127,7 +171,19 @@ function validateDictionaries(items, file) {
   }
 }
 
-export function openVocabulary(file, legacyFile) {
+// 逐次命中时间只用于本机排序。
+function listed(items) {
+  return {
+    items: items.map(({ backup, ...book }) => ({
+      ...book,
+      canRestore: Boolean(backup),
+      entries: book.entries.map(({ recentHits, addedAt, ...entry }) => entry),
+    })),
+  };
+}
+
+// 主进程已通过 ensureStorage 保护配置目录。离线 dict 首次写入和目录重建仍需设置 ACL。
+export function openVocabulary(file, legacyFile, { platform = hostPlatform, run, aclReady = false } = {}) {
   function read() {
     if (!existsSync(file)) {
       if (!legacyFile || !existsSync(legacyFile)) return [];
@@ -143,9 +199,15 @@ export function openVocabulary(file, legacyFile) {
   function write(items) {
     const temporary = `${file}.${process.pid}.tmp`;
     try {
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      const dir = dirname(file);
+      const created = mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (isWindows(platform) && (created || !aclReady)) {
+        aclReady = false;
+        restrictToOwner(dir, { platform, run });
+        aclReady = true;
+      }
       writeFileSync(temporary, `${JSON.stringify({ items }, null, 2)}\n`, { mode: 0o600 });
-      replaceFile(temporary, file);
+      replaceFile(temporary, file, { platform });
     } catch (error) {
       rmSync(temporary, { force: true });
       throw new LocalizedError(msg("vocabulary.unwritable", { file, reason: fileReason(error) }), { cause: error });
@@ -188,27 +250,95 @@ export function openVocabulary(file, legacyFile) {
       const term = checked(raw);
       variants.set(termKey(term), term);
     }
-    const entry = { standard, misheard: [...variants.values()] };
-    if (existing) book.entries[book.entries.indexOf(existing)] = entry;
-    else {
+    const entry = { standard, misheard: [...variants.values()], addedAt: existing ? existing.addedAt : Date.now() };
+    if (existing) {
+      if (existing.standard === standard) existing.misheard = entry.misheard;
+      else book.entries[book.entries.indexOf(existing)] = entry;
+    } else {
       if (roomOf(book.entries) === 0) throw new LocalizedError(msg("vocabulary.full", { max: MAX_TERMS }));
       book.entries.unshift(entry);
     }
     return standard;
   }
 
-  const indexOf = (terms, term) => terms.findIndex((existing) => termKey(existing) === termKey(term));
   /** 还能加几个。手改文件可能超过上限：那就是 0，不是负数 */
   const roomOf = (terms) => Math.max(0, MAX_TERMS - terms.length);
 
+  function target(items, id) {
+    const book = items.find((item) => item.id === id);
+    if (!book) throw new LocalizedError(msg("vocabulary.missingBook"));
+    return book;
+  }
+
+  function previewImport({ text, filename, id, name }, items = read()) {
+    if (id === undefined) {
+      name = typeof name === "string" && normalizeTerm(name);
+      if (!name || items.some((item) => termKey(item.name) === termKey(name))) {
+        throw new LocalizedError(msg("vocabulary.invalidName"));
+      }
+    }
+    const book = id === undefined ? newBook(name) : target(items, id);
+    const parsed = parseTermList(text, filename);
+    if (!parsed) throw new LocalizedError(msg("vocabulary.invalidJson"));
+    const { entries, duplicates, invalidRows, json } = parsed;
+    if (entries.length > MAX_TERMS) throw new LocalizedError(msg("vocabulary.tooMany", { max: MAX_TERMS }));
+    const previous = new Map(book.entries.map((entry) => [termKey(entry.standard), entry]));
+    let added = 0;
+    let changed = 0;
+    for (const entry of entries) {
+      const old = previous.get(termKey(entry.standard));
+      if (!old) added++;
+      else if (
+        old.standard !== entry.standard ||
+        !new Set(old.misheard).isSubsetOf(new Set(entry.misheard)) ||
+        old.misheard.length !== entry.misheard.length
+      )
+        changed++;
+    }
+    const deleted = previous.size - (entries.length - added);
+    // 确认绑定文件、目标和预览时的词条，期间新增的命中不影响确认。
+    const revision = createHash("sha256")
+      .update(JSON.stringify([id, book.name, dictionaryFile(book.entries), text, json]))
+      .digest("hex");
+    const canImport = entries.length > 0 || (json && invalidRows.length === 0);
+    return {
+      entries,
+      canImport,
+      name: book.name,
+      added,
+      deleted,
+      changed,
+      duplicates,
+      invalid: invalidRows,
+      json,
+      revision,
+    };
+  }
+
   return {
     /** 词典里的词，按先后。文件坏了抛 LocalizedError，不当成空词典 */
-    list: () => ({ items: read() }),
+    list: () => listed(read()),
+    forSettings(ids, support) {
+      const items = read();
+      const now = Date.now();
+      const sent = (books) => new Set(fitTerms(mergedEntries(books, now).map(standardOf), support));
+      const current = sent(dictionariesForDictation(items, ids));
+      // 未挂在当前场景的词典按单独使用时预览。
+      for (const book of items) {
+        const picked = ids.includes(book.id) ? current : sent([book]);
+        for (const entry of book.entries) {
+          entry.alwaysSent = picked.has(entry.standard);
+          entry.hitCount ??= 0;
+          entry.lastHitAt ??= null;
+        }
+      }
+      return { ...listed(items), activeBooks: ids };
+    },
     createDefault() {
       const items = read();
       const names = new Set(items.map((book) => termKey(book.name)));
-      let name = "我的词条";
-      for (let n = 2; names.has(termKey(name)); n++) name = `我的词条 ${n}`;
+      let name = DEFAULT_BOOK_NAME;
+      for (let n = 2; names.has(termKey(name)); n++) name = `${DEFAULT_BOOK_NAME} ${n}`;
       const book = newBook(name);
       items.push(book);
       write(items);
@@ -235,7 +365,7 @@ export function openVocabulary(file, legacyFile) {
         book.entries.splice(book.entries.indexOf(entry), 1);
       } else throw new Error("无效的专有词典操作");
       write(items);
-      return { items };
+      return listed(items);
     },
     addCorrection(id, { standard, misheard }) {
       const items = read();
@@ -250,7 +380,24 @@ export function openVocabulary(file, legacyFile) {
       });
       write(items);
     },
-    forDictation: (ids) => mergedEntries(dictionariesForDictation(read(), ids)),
+    recordHits(ids, text, now = Date.now()) {
+      if (!text) return;
+      const matches = hitIn(text);
+      const items = read();
+      let changed = false;
+      for (const book of items) {
+        if (!ids.includes(book.id)) continue;
+        for (const entry of book.entries) {
+          if (!matches(entry.standard)) continue;
+          entry.hitCount = (entry.hitCount ?? 0) + 1;
+          entry.lastHitAt = now;
+          entry.recentHits = [...recentHits(entry, now), now];
+          changed = true;
+        }
+      }
+      if (changed) write(items);
+    },
+    forDictation: (ids, now = Date.now()) => mergedEntries(dictionariesForDictation(read(), ids), now),
     terms: () => mergedEntries(read()).map(standardOf),
 
     /** 加一个词，放在最前面。@returns 规整后的写法 */
@@ -284,49 +431,37 @@ export function openVocabulary(file, legacyFile) {
       return { removed: terms.length - kept.length, missing };
     },
 
-    /**
-     * 导入前先看看：文件里有哪些词能加，已在词典里的、文件里自己重复的、无效的各几个，词典还能放几个
-     * @param {string} text 导入的文件内容（一列的 CSV，或一行一个词）
-     */
-    preview(text) {
-      const terms = firstBook().book.entries.map(standardOf);
-      const parsed = parseTermList(text);
-      const fresh = parsed.terms.filter((term) => indexOf(terms, term) === -1);
-      return {
-        terms: fresh,
-        existing: parsed.terms.length - fresh.length,
-        duplicates: parsed.duplicates,
-        invalid: parsed.invalid,
-        room: roomOf(terms),
-      };
+    exportBook(id) {
+      return dictionaryFile(target(read(), id).entries);
     },
 
-    /**
-     * 导入预览过的词，按给的先后加在最前面。这期间又有了的跳过；放不下就整批不导，说清还能加几个
-     * @param {readonly string[]} list
-     * @returns {number} 加了几个
-     */
-    importTerms(list) {
-      const { items, book } = firstBook();
-      const terms = book.entries.map(standardOf);
-      const seen = new Set(terms.map(termKey));
-      const fresh = [];
-      for (const raw of list) {
-        const term = checked(raw);
-        if (seen.has(termKey(term))) continue;
-        seen.add(termKey(term));
-        fresh.push(term);
-      }
-      if (fresh.length > roomOf(terms)) {
-        throw new LocalizedError(
-          msg("vocabulary.tooMany", { max: MAX_TERMS, room: roomOf(terms), count: fresh.length }),
-        );
-      }
-      if (fresh.length > 0) {
-        book.entries.unshift(...fresh.map((standard) => ({ standard, misheard: [] })));
-        write(items);
-      }
-      return fresh.length;
+    previewImport,
+    importBook(input, revision) {
+      const items = read();
+      const preview = previewImport(input, items);
+      if (!preview.canImport) throw new LocalizedError(msg("vocabulary.noEntries"));
+      if (revision !== preview.revision) throw new LocalizedError(msg("vocabulary.previewAgain"));
+      const book = input.id === undefined ? newBook(preview.name) : target(items, input.id);
+      // 旧词条与新词条用同一次原子替换落盘，备份沿用词典文件的权限。
+      if (input.id === undefined) items.push(book);
+      else book.backup = book.entries;
+      const existing = new Map(book.entries.map((entry) => [termKey(entry.standard), entry]));
+      const now = Date.now();
+      book.entries = preview.entries.map((entry) => ({
+        ...(existing.get(termKey(entry.standard)) ?? { addedAt: now }),
+        ...entry,
+      }));
+      write(items);
+      return book.id;
+    },
+    restoreBook(id) {
+      const items = read();
+      const book = target(items, id);
+      if (!book.backup) throw new LocalizedError(msg("vocabulary.noBackup"));
+      book.entries = book.backup;
+      delete book.backup;
+      validateDictionaries(items, file);
+      write(items);
     },
   };
 }
@@ -354,7 +489,14 @@ export async function readImportFile(path) {
       cause: error,
     });
   }
-  const text = decodeImport(Buffer.concat(chunks));
+  return decodeImportFile(Buffer.concat(chunks), path);
+}
+
+export function decodeImportFile(bytes, path) {
+  if (bytes.length > MAX_IMPORT_BYTES) {
+    throw new LocalizedError(msg("vocabulary.fileTooLarge", { max: MAX_IMPORT_BYTES / 1024 / 1024 }));
+  }
+  const text = decodeImport(bytes);
   if (text === null) throw new LocalizedError(msg("vocabulary.notText", { file: path }));
   return text;
 }

@@ -53,6 +53,13 @@ export default {
     PrintScreen: { name: "Print Screen 键", short: "Print Screen", keycap: "PrtSc" },
   },
 
+  winKeys: {
+    AltLeft: { name: "左 Alt 键", short: "左 Alt", keycap: "左 Alt" },
+    AltRight: { name: "右 Alt 键", short: "右 Alt", keycap: "右 Alt" },
+    MetaLeft: { name: "左 Win 键", short: "左 Win", keycap: "左 Win" },
+    MetaRight: { name: "右 Win 键", short: "右 Win", keycap: "右 Win" },
+  },
+
   chord: {
     named: "{first}+{second}",
     // Mac 的菜单里修饰键和键之间不加号；我们的键帽带左右，挨在一起不好认，空一格
@@ -99,6 +106,23 @@ export default {
     pending: "纠错已记录到待处理",
     failed: "纠正失败，请重试",
     saveFailed: "纠错未保存，请重试",
+  },
+  autostart: {
+    readFailed: "无法读取登录时启动状态",
+    launchAgent: "登录时启动设置失败，请检查 LaunchAgent",
+    windows: "登录时启动设置失败，请检查 Windows 登录启动项",
+    systemd: "登录时启动设置失败，请检查 systemd 用户服务",
+  },
+  clipboard: {
+    copied: "文字已复制，请手动粘贴",
+    copyFailed: "未能复制，请从最近听写取回文字",
+  },
+  targetWindow: {
+    copied: "未能确认写回，文字已复制，请手动粘贴",
+    copyFailed: "未能确认写回或复制，请从最近听写取回文字",
+    noKwin: "KWin 脚本不可用，成品写入当前窗口",
+    unsupported: "小帮手不支持锁定窗口，成品写入当前窗口",
+    label: "锁定开始听写时的窗口",
   },
   follow: {
     rules_missing: "缺少键盘权限规则。安装后请重新插拔键盘或重新登录，再重新检查。",
@@ -186,6 +210,7 @@ export default {
     winShiftSwitch: "Ctrl+Shift、Alt+Shift 是 Windows 切换输入语言和键盘布局的快捷键",
     winF12: "Windows 把单独的 F12 留给调试器",
     winShiftF10: "Shift+F10 会打开右键菜单",
+    winLeftOnly: "Ctrl+C、Alt+Tab 等快捷键常从左边的修饰键按起，容易误触发。请换用右边的修饰键",
     leftOnly: "平时的快捷键多从左边的修饰键按起（⌘C、⇧⌘Z），绑了会频繁误触发：换右边的修饰键，或者加上 fn",
     tooMany: "一个动作最多 {count} 个组合",
     repeated: "这个组合写了两遍",
@@ -289,6 +314,8 @@ export default {
     "traditional-tw": "繁体（台湾）",
   },
   localModels: {
+    unsupportedPlatform: "本机转写暂不支持 {platform}-{arch}",
+    missingRuntime: "缺少本机转写运行库 @transcribe-cpp/{name}，请重新安装 {product}",
     tags: {
       "apple-silicon": "适合 Apple 芯片",
       "windows-x64": "适合 Windows",
@@ -315,7 +342,7 @@ export default {
     noSpace: "磁盘空间不够：下载 {model} 还要 {need}，磁盘只剩 {free}",
     downloadFailed: "{model} 没下下来：{reason}",
     inUse: "{model} 正在用，删不了：先换一个模型",
-    checkNoSpeech: "念不出检查用的那句话（用的是系统朗读）：{reason}",
+    checkNoSpeech: "无法读取检测语音样本：{reason}",
     checkFailed: "{model} 转文字出错：{reason}",
     checkEmpty: "{model} 一个字都没转出来",
   },
@@ -349,7 +376,9 @@ export default {
       checkFailed: "{provider} 验证没通过：{problem}",
       keyRejected: "API 密钥未通过检测：{problem}",
       checking: "API key 验证中，稍等",
-      noMicrophone: "麦克风不可用，请检查{where}",
+      noMicrophone: "麦克风不可用，请检查麦克风和 PipeWire 服务",
+      noMicrophoneMac: "麦克风不可用，请在「系统设置 → 隐私与安全性 → 麦克风」中允许 SpeakMore 访问麦克风",
+      noMicrophoneWindows: "麦克风不可用，请在「设置 → 隐私和安全性 → 麦克风」中允许桌面应用访问麦克风",
     },
     degraded: "无法自动贴字，请从剪贴板手动粘贴",
   },
@@ -419,13 +448,73 @@ export default {
   },
 
   vocabulary: {
+    entryCount: { other: "{count} 个词条" },
+    missingBook: "找不到该专有词典",
+    invalidJson: "专有词典 JSON 格式或版本不正确",
+    transfer: {
+      open: "导入",
+      title: "导入专有词典",
+      export: "导出 JSON",
+      restore: "恢复备份",
+      restoreHint: "恢复上次导入前的全部词条和命中数据",
+      restored: "已恢复导入前的专有词典",
+      imported: "已导入专有词典",
+      csv: "CSV 模板",
+      json: "JSON 模板",
+      copy: "复制给 AI 的说明",
+      copied: "已复制说明",
+      copyError: "复制失败，请允许访问剪贴板",
+      target: "导入到",
+      create: "新建词典",
+      name: "词典名称",
+      choose: "选择文件",
+      cancel: "取消",
+      preview: "预览",
+      replace: "确认覆盖",
+      confirm: "确认新建",
+      backup: "本机自动备份 · 标准写法未变时保留命中数据",
+      added: "新增",
+      deleted: "删除",
+      changed: "改动",
+      duplicates: "重复",
+      invalid: "无效",
+      lines: "跳过无效行",
+      indices: "跳过无效词条",
+      failed: "无法读取文件",
+      required: "请先选择文件",
+      csvHeader: "标准写法,常被听成 1,常被听成 2",
+      instructions:
+        '请从当前项目的源码和文档中找出听写时容易听错的专有名词、产品名和术语，按项目中的标准写法去重，保留大小写和标点。只输出一本 SpeakMore 专有词典的 JSON，格式标识 format 为 "speakmore-dictionary"，版本号 version 为 1。entries 中每个词条的 standard 是标准写法，misheard 是常被听成的写法组成的字符串数组，没有把握时用空数组。最多 5000 个词条，每种写法最多 50 个字符。不要包含命中数据、密钥或个人信息。示例如下',
+    },
+    defaultBookHint: "不挂词典时，保存后会新建「{name}」作为收录词典。",
+    noTranscription: "当前转写模型不收词表，只在润色时按相关性发送词条",
+    relevance: {
+      byAdded: "按添加时间",
+      byHits: "按命中次数",
+      sort: "词条排序",
+      always: "每次都送",
+      relevant: "相关时才送",
+      status: "生效状态",
+      hits: "命中次数",
+      lastHit: "最近命中",
+      never: "从未命中",
+      term: "标准写法",
+      misheard: "听错写法",
+      local: "命中数据仅存本机",
+      preview: "未在当前场景启用 · 按单独使用预览",
+    },
     problems: {
       empty: "请输入一个词",
       tooLong: "一个词最多 {max} 个字",
     },
     duplicate: "“{term}”已在词典中",
     full: "词典最多 {max} 个词，已满",
-    tooMany: "词典最多 {max} 个词，还能添加 {room} 个，这次要添加 {count} 个",
+    tooMany: "专有词典最多 {max} 个词条",
+    invalidSort: "无效的词条排序方式",
+    invalidName: "词典名称为空或与已有词典重名",
+    previewAgain: "文件或词典已变动，请重新预览",
+    noEntries: "文件中没有有效词条",
+    noBackup: "没有可恢复的备份",
     notFound: "词典中没有“{term}”",
     fileTooLarge: "文件过大，最大 {max} MB",
     unreadable: "读不出词典文件 {file}：{reason}",
@@ -475,7 +564,12 @@ export default {
   speakmore dict [--json]       看词典：常说的人名、产品名和术语，识别时按这里的写法。只存在本机
   speakmore dict add|remove <词>…
                                 加词、删词，几个词一次给（有空格的词加引号）
-  speakmore dict import <文件>   从一列的 CSV 或一行一个词的文本导入，已有的跳过
+  speakmore dict export [<文件>] [--book <名称>]
+                                导出一本专有词典为 JSON，默认第一本，省略文件则输出到终端
+  speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes]
+                                预览 JSON、CSV 或每行一词的文本，确认后覆盖第一本或指定词典，也可新建。--yes 跳过确认
+  speakmore dict restore [--book <名称>] [--yes]
+                                恢复第一本或指定词典上次导入前的词条和命中数据。备份只能恢复一次，--yes 跳过确认
   speakmore usage [--json]      用量、token 和模型等待时间
   speakmore transcriber [<模型>]
                                 查看或切换转写模型
@@ -647,8 +741,8 @@ export default {
       deleteAborted: "没有删。",
       deleted: "删掉了 {model}，腾出 {size}。",
       oldDaemonDelete: "正在运行的 SpeakMore 是旧版本，不知道哪个模型正在用，先不删：运行 speakmore restart 再删。",
-      checking: "正在检查 {model}：念一句话交给它转……",
-      checkOk: "{model} 能用。念的是「{said}」，转出来「{text}」，用了 {seconds}。",
+      checking: "正在检查 {model}…",
+      checkOk: "{model} 能用。样本原文是「{said}」，模型输出「{text}」，用了 {seconds}。",
       checkLoaded: "它没在用，临时装上用了 {seconds}，查完已经卸掉。",
       oldDaemonCheck: "正在运行的 SpeakMore 是旧版本，查不了本机模型：运行 speakmore restart 之后再查。",
       notDownloadedAsk: "{model} 还没下载（{size}，从{source}下）。现在下载吗？输入 y 下载：",
@@ -744,13 +838,27 @@ speakmore usage    查看用量    speakmore stop    停掉
 speakmore help     全部命令`,
     },
     dict: {
-      usage: "用法：speakmore dict [--json] | speakmore dict add|remove <词>… | speakmore dict import <文件>",
+      usage:
+        "用法：speakmore dict [--json] | speakmore dict add|remove <词>… | speakmore dict export [<文件>] [--book <名称>] | speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes] | speakmore dict restore [--book <名称>] [--yes]",
       empty: "词典是空的。加词：speakmore dict add <词>…",
       header: "词典里有 {count} 个词（{file}，只存在本机）：",
       added: "已添加：{term}",
       notAdded: "没加上 {term}：{reason}",
       removed: "已删除 {count} 个词。",
-      imported: "已导入 {count} 个词（已在词典中 {existing} 个，文件内重复 {duplicates} 个，无效 {invalid} 个）。",
+      exported: "已导出到 {file}",
+      overwrite: "覆盖「{name}」 · 导入前自动在本机备份",
+      create: "新建「{name}」",
+      preview: "新增 {added} · 删除 {deleted} · 改动 {changed} · 重复 {duplicates} · 无效 {invalid}",
+      lines: "无效行号 {numbers}",
+      indices: "无效词条序号 {numbers}",
+      restoreNeedsConfirm: "非交互恢复需要 --yes",
+      confirmRestore: "确认恢复「{name}」上次导入前的词条和命中数据？恢复后备份将失效。[y/N] ",
+      restoreCancelled: "已取消恢复",
+      restored: "已恢复「{name}」",
+      needsConfirm: "非交互导入需要 --yes",
+      confirm: "确认导入？[y/N] ",
+      cancelled: "已取消导入",
+      imported: "已导入「{name}」",
     },
     history: {
       empty: "还没有听写内容。运行 {command} 启动之后，按一下热键说句话试试。",

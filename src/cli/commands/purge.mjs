@@ -33,7 +33,7 @@ export async function purge(args, io) {
   });
   if (!keys?.ok) io.err(io.t("cli.purge.keysLeft"));
   await io.daemon.stop();
-  for (const dir of [io.paths.configDir, io.paths.dataDir]) {
+  for (const dir of io.paths.storageDirs) {
     rmSync(dir, { recursive: true, force: true });
   }
   io.out(io.t("cli.purge.done"));

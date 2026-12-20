@@ -1,4 +1,6 @@
-# scripts/build/rpm.sh 从 package.json 读取 app_version。
+# scripts/build/rpm.sh 从 package.json 读取 app_version，单独解析 spec 时使用下列默认值。
+%{!?app_version:%global app_version 0.1.1}
+%{!?app_release:%global app_release 1}
 %global debug_package %{nil}
 %global app_id io.github.warrn666.VoiceInput
 %global appdir %{_libexecdir}/%{name}
@@ -6,7 +8,7 @@
 Name:           speakmore
 Version:        %{app_version}
 Release:        %{app_release}%{?dist}
-Summary:        Voice dictation and text polishing for Fedora KDE
+Summary:        Voice dictation with transcription and text polishing
 License:        MIT
 URL:            https://github.com/warrn666/Speak-more
 Source0:        %{name}-%{version}.tar.gz
@@ -60,6 +62,7 @@ cmake --build build/linux --parallel 2
 install -d %{buildroot}%{appdir} %{buildroot}%{_bindir}
 cp -r package.json bin src node_modules %{buildroot}%{appdir}/
 install -Dm644 assets/icon.svg %{buildroot}%{appdir}/assets/icon.svg
+install -Dm644 assets/probe.wav %{buildroot}%{appdir}/assets/probe.wav
 install -Dm755 build/key-helper %{buildroot}%{appdir}/build/key-helper
 ln -sr %{buildroot}%{appdir}/bin/%{name}.mjs %{buildroot}%{_bindir}/%{name}
 install -Dm644 packaging/rpm/%{name}.service %{buildroot}%{_userunitdir}/%{name}.service
@@ -108,5 +111,12 @@ udevadm trigger --action=change --subsystem-match=input --property-match=ID_INPU
 %{_modulesloaddir}/%{name}-follow-mode.conf
 
 %changelog
+* Sun Dec 20 2026 SpeakMore maintainers - 0.1.1-1
+- Check on-device transcription models with a bundled audio sample (#1).
+- Select dictionary terms by relevance and track hits locally (#2).
+- Write text back to the window where dictation started (#3).
+- Import and export dictionaries (#5).
+- Introduce macOS and Windows beta builds (#6–#9, #13–#15).
+
 * Sat Dec 19 2026 SpeakMore maintainers - 0.1.0-1
 - Package the Fedora KDE service, Linux helper and optional local ASR and follow mode subpackages.
