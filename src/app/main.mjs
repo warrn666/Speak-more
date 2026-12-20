@@ -45,7 +45,7 @@ const t = createTranslator(resolveLocale(settings.language.value, terminalLocale
 let lockTargetWindow = readLockTargetWindow(paths.settingsFile);
 const followMode = createFollowMode(paths.settingsFile, send, t);
 const history = openHistory(paths.historyDb, { recordingsDir: paths.recordingsDir });
-const vocabulary = openVocabulary(paths.dictionariesFile, paths.vocabularyFile);
+const vocabulary = openVocabulary(paths.dictionariesFile, paths.vocabularyFile, { aclReady: true });
 const styles = openStyles(paths.stylesFile, (id) =>
   scenes
     .list()

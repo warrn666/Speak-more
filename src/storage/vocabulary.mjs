@@ -181,10 +181,8 @@ function listed(items) {
   };
 }
 
-export function openVocabulary(file, legacyFile, { platform = hostPlatform, run } = {}) {
-  // 离线 dict 可以先于主进程创建配置目录。首次写入或目录重建时先设置 ACL。
-  let aclReady = false;
-
+// 主进程已通过 ensureStorage 保护配置目录。离线 dict 首次写入和目录重建仍需设置 ACL。
+export function openVocabulary(file, legacyFile, { platform = hostPlatform, run, aclReady = false } = {}) {
   function read() {
     if (!existsSync(file)) {
       if (!legacyFile || !existsSync(legacyFile)) return [];
