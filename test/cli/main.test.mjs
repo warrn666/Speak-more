@@ -20,7 +20,6 @@ import { assertOwnerOnlyDir } from "../helpers/owner-only.mjs";
 const DEFAULT_HOTKEY = "[]";
 const OTHER_HOTKEY = "ControlRight";
 const WINDOWS = process.platform === "win32";
-const zhKeycap = WINDOWS ? "右 Alt" : "右⌥";
 /** fn、⌘ 只有 Mac 有：写着它们的断言在 Windows 上不跑 */
 const macOnly = { skip: WINDOWS && "fn、⌘ 只有 Mac 有" };
 
@@ -649,14 +648,11 @@ test("热键当场换的时候：后台被环境变量盖着就说清楚；旧�
   const overridden = harness({
     daemon: fakeDaemon({
       running: READY,
-      reloadHotkeys: () => ({ "hotkey.dictate": '["AltRight"]', env: { "hotkey.dictate": "SPEAKMORE_HOTKEY" } }),
+      reloadHotkeys: () => ({ "hotkey.dictate": '["F13"]', env: { "hotkey.dictate": "SPEAKMORE_HOTKEY" } }),
     }),
   });
   assert.equal(await overridden.speakmore("config", "set", "hotkey.dictate", "ControlRight"), 0);
-  assert.match(
-    overridden.output.out,
-    new RegExp(`正在运行的 SpeakMore 用的还是${zhKeycap}：启动它的环境里设着 SPEAKMORE_HOTKEY`),
-  );
+  assert.match(overridden.output.out, /正在运行的 SpeakMore 用的还是F13：启动它的环境里设着 SPEAKMORE_HOTKEY/);
 
   const old = harness({
     daemon: fakeDaemon({
@@ -1661,10 +1657,11 @@ test("没有本机转写子包，transcriber 列表和启用时提示安装，�
   const { io, output, speakmore, local } = harness({ confirms: [true] });
   io.packageDir = paths.dataDir;
   assert.equal(await speakmore("transcriber"), 0);
-  assert.match(output.out, /sudo dnf install speakmore-local-asr/);
+  const hint = process.platform === "linux" ? /sudo dnf install speakmore-local-asr/ : /重新安装 SpeakMore/;
+  assert.match(output.out, hint);
   for (const args of [["sensevoice-small-q8"], ["download", "sensevoice-small-q8"], ["check", "sensevoice-small-q8"]]) {
     assert.equal(await speakmore("transcriber", ...args), 1);
-    assert.match(output.err, /sudo dnf install speakmore-local-asr/);
+    assert.match(output.err, hint);
   }
   assert.deepEqual(local.downloads, []);
 });

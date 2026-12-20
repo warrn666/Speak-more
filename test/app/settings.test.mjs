@@ -142,15 +142,17 @@ test("能力状态原样保留小帮手的八项报告和降级原因，钥匙�
   assert.equal(app.requests().length, 0);
 });
 
-test("登录时启动默认开启，关闭后 systemd 和再次读取的状态一致，已有设置不自动打开", async (t) => {
+test("登录时启动默认开启，关闭后系统启动项和再次读取的状态一致，已有设置不自动打开", async (t) => {
   const app = await boot(t);
   const api = await session(app.opened()[0]);
   assert.equal((await (await api()).json()).autostart, true);
   assert.equal((await api({ autostart: false })).status, 200);
   assert.equal((await (await api()).json()).autostart, false);
-  const [on, off] = readFileSync(join(app.home, "systemctl.log"), "utf8").trim().split("\n");
-  assert.match(on, /^--user enable [\w-]+\.service$/);
-  assert.equal(off, on.replace("enable", "disable"));
+  if (process.platform === "linux") {
+    const [on, off] = readFileSync(join(app.home, "systemctl.log"), "utf8").trim().split("\n");
+    assert.match(on, /^--user enable [\w-]+\.service$/);
+    assert.equal(off, on.replace("enable", "disable"));
+  }
   const next = await boot(t, {
     initialSettings: JSON.parse(readFileSync(join(app.configDir, "settings.json"), "utf8")),
   });
@@ -189,8 +191,10 @@ test("引导与设置链接返回能在浏览器独立加载的设置页", async
     assert.match(html, /能力状态/);
     assert.match(html, /登录时启动/);
     assert.match(html, /热键绑定/);
-    assert.match(html, /录制按键/);
-    assert.match(html, /Esc.*Backspace.*Enter/);
+    if (process.platform === "linux") {
+      assert.match(html, /录制按键/);
+      assert.match(html, /Esc.*Backspace.*Enter/);
+    } else assert.doesNotMatch(html, /录制按键/);
     assert.match(html, /type="password"/);
     assert.match(html, /prefers-reduced-motion/);
   }
@@ -647,7 +651,7 @@ test("托盘列出全部场景，设置启用和菜单选择互通，重启沿�
   app.send({ event: "click", id: "quit" });
   assert.deepEqual(await app.waitForExit(), [0, null]);
   const restart = await boot(t, {
-    variables: { XDG_CONFIG_HOME: join(app.home, "config"), BAILIAN_API_KEY: "bl-good" },
+    initialConfigDir: app.configDir,
   });
   assert.equal((await restart.until("tray")).tooltip, "当前场景：办公");
   await restart.cli("settings");
@@ -1429,14 +1433,16 @@ test("纠正热键确认前清除最近听写，不能把纠错加入别的场�
   assert.ok((await books("list")).items.every((book) => book.entries.length === 0));
 });
 
-test("未启用时不下载，子包缺失时设置页给出安装命令，并拒绝下载和切换", async (t) => {
+const installHint = process.platform === "linux" ? /sudo dnf install speakmore-local-asr/ : /重新安装 SpeakMore/;
+
+test("未启用时不下载，运行库缺失时设置页给出安装提示，并拒绝下载和切换", async (t) => {
   const app = await boot(t, { variables: { NO_LOCAL_ASR: "1" } });
   const api = await session(app.opened()[0]);
   const current = await (await api()).json();
   assert.equal(current.settings.transcriber, "bailian/qwen3-asr-flash");
   const local = settingsAction(api, "local");
-  const install = "sudo dnf install speakmore-local-asr";
-  assert.equal((await local("list")).install, install);
+  const { install } = await local("list");
+  assert.match(install, installHint);
   const id = "sensevoice-small-q8";
   assert.equal((await local("download", { id }, 400)).error, install);
   assert.equal((await (await api({ settings: { transcriber: id } })).json()).error, install);
@@ -1495,7 +1501,7 @@ test("已选择本机转写后缺少子包，CLI 状态提示安装，设置切�
     variables: { NO_LOCAL_ASR: "1", BAILIAN_API_KEY: "bl-good" },
     initialSettings: { transcriber: "qwen3-asr-0.6b-q8" },
   });
-  await assert.rejects(app.cli("status"), { code: 1, stdout: /sudo dnf install speakmore-local-asr/ });
+  await assert.rejects(app.cli("status"), { code: 1, stdout: installHint });
   await app.cli("settings");
   const api = await session(app.opened().at(-1));
   assert.equal((await api({ settings: { transcriber: "bailian" } })).status, 200);
@@ -1504,7 +1510,9 @@ test("已选择本机转写后缺少子包，CLI 状态提示安装，设置切�
   assert.equal(status.summary.ready, true);
 });
 
-test("跟手模式默认关闭，开启后下发右 Alt，缺少规则时提示安装并保留系统热键", async (t) => {
+const followOnly = { skip: process.platform !== "linux" && "只有 Linux 小帮手支持跟手模式" };
+
+test("跟手模式默认关闭，开启后下发右 Alt，缺少规则时提示安装并保留系统热键", followOnly, async (t) => {
   const app = await boot(t);
   const api = await session(app.opened()[0]);
   const initial = (await (await api()).json()).followMode;
@@ -1522,7 +1530,7 @@ test("跟手模式默认关闭，开启后下发右 Alt，缺少规则时提示�
   assert.match(followMode.message, /重新插拔键盘或重新登录/);
 });
 
-test("跟手模式只响应已接管的来源，听写、作废和纠正各一次，关闭后切回 portal", async (t) => {
+test("跟手模式只响应已接管的来源，听写、作废和纠正各一次，关闭后切回 portal", followOnly, async (t) => {
   const app = await boot(t);
   const api = await session(app.opened()[0]);
   await app.until("followMode");
@@ -1555,7 +1563,7 @@ test("跟手模式只响应已接管的来源，听写、作废和纠正各一�
   );
 });
 
-test("跟手模式录键时暂停接管，拒绝空格，右 Ctrl 改键后重启小帮手仍生效", async (t) => {
+test("跟手模式录键时暂停接管，拒绝空格，右 Ctrl 改键后重启小帮手仍生效", followOnly, async (t) => {
   const app = await boot(t, { initialSettings: { followMode: { enabled: true, code: "AltRight" } } });
   await app.cli("settings");
   const api = await session(app.opened()[0]);
@@ -1576,7 +1584,7 @@ test("跟手模式录键时暂停接管，拒绝空格，右 Ctrl 改键后重�
   assert.deepEqual(await app.until("followMode"), expected);
 });
 
-test("启动跟手模式时暂缓未绑定提示，看门狗释放后再提示并恢复系统热键", async (t) => {
+test("启动跟手模式时暂缓未绑定提示，看门狗释放后再提示并恢复系统热键", followOnly, async (t) => {
   const app = await boot(t, { initialSettings: { followMode: { enabled: true, code: "F9" } } });
   assert.equal((await app.until("followMode")).keyCode, 67);
   app.send({ event: "bound", bindings: { dictate: "" }, configurable: true });
@@ -1600,7 +1608,8 @@ test("英文界面使用对应的跟手键名、纠正提示、能力等级和�
   });
   const api = await session(app.opened()[0]);
   const data = await (await api()).json();
-  assert.equal(data.followMode.label, "Right Alt");
+  if (process.platform === "linux") assert.equal(data.followMode.label, "Right Alt");
+  else assert.equal(data.followMode, undefined);
   assert.equal(data.capabilities.selection.level, "primary");
   assert.equal(data.levelNames.primary, "Primary selection");
   assert.equal(data.hotkeys.find((h) => h.id === "correct").description, "Correct");

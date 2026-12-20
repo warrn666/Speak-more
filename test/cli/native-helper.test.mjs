@@ -8,7 +8,7 @@ import { ensureHelper, helperPaths } from "../../src/cli/native-helper.mjs";
 function project(t) {
   const root = mkdtempSync(join(tmpdir(), "speakmore-build-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { source, binary, stamp } = helperPaths(root);
+  const { source, binary, stamp } = helperPaths(root, "linux");
   mkdirSync(source, { recursive: true });
   const write = (name, content) => writeFileSync(join(source, name), content);
   write("CMakeLists.txt", "project(key-helper)");
@@ -21,15 +21,15 @@ function project(t) {
     assert.equal(command, "cmake");
     if (args.includes("--build")) writeFileSync(binary, "key-helper");
   };
-  const build = (options) => ensureHelper(root, { run, ...options });
+  const build = (options) => ensureHelper(root, { platform: "linux", run, ...options });
   return { source, binary, stamp, write, build };
 }
 
 test("Linux 小帮手使用 native/linux 源码和 build/key-helper 可执行文件", () => {
-  assert.deepEqual(helperPaths("/pkg"), {
-    source: "/pkg/native/linux",
-    binary: "/pkg/build/key-helper",
-    stamp: "/pkg/build/key-helper.source-sha256",
+  assert.deepEqual(helperPaths("/pkg", "linux"), {
+    source: join("/pkg", "native/linux"),
+    binary: join("/pkg", "build/key-helper"),
+    stamp: join("/pkg", "build/key-helper.source-sha256"),
   });
 });
 
