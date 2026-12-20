@@ -232,3 +232,21 @@ test("读要导入的文件：UTF-8、带 BOM 的 UTF-16、GBK 都认；不是�
   await assert.rejects(readImportFile(at("big.csv", Buffer.alloc(MAX_IMPORT_BYTES + 1, 0x61))), said(/文件过大/));
   await assert.rejects(readImportFile(join(dir, "nope.csv")), said(/读不出 .*nope\.csv：文件不存在/));
 });
+
+test("Windows 离线新建专有词典时，目录访问权限设置失败就不写入，修复后可重试", () => {
+  const folder = join(dir, "SpeakMore");
+  const target = join(folder, "dictionaries.json");
+  let denied = true;
+  const vocabulary = openVocabulary(target, undefined, {
+    platform: "win32",
+    run(command) {
+      if (command === "whoami") return '"本机用户","S-1-5-21-42"';
+      if (denied) throw new Error("访问被拒绝");
+    },
+  });
+  assert.throws(() => vocabulary.add("SpeakMore"));
+  assert.deepEqual(readdirSync(folder), []);
+  denied = false;
+  vocabulary.add("SpeakMore");
+  assert.deepEqual(vocabulary.terms(), ["SpeakMore"]);
+});

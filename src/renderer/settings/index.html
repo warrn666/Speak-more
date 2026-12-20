@@ -62,7 +62,7 @@
           <button id="recent-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-history"/></svg>最近听写</button>
           <button id="usage-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-zap"/></svg>用量</button>
           <button id="hotkeys-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg>热键</button>
-          <button id="follow-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-laptop"/></svg>跟手模式</button>
+          <!-- follow --><button id="follow-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-laptop"/></svg>跟手模式</button><!-- /follow -->
         </nav>
         <div class="startup">
           <label class="row">登录时启动<input type="checkbox" id="startup" class="switch"></label>
@@ -173,7 +173,7 @@
             <button class="button" type="button" id="finish">跳过</button>
           </footer>
         </section>
-        <section id="follow" hidden>
+        <!-- follow --><section id="follow" hidden>
           <header class="row">
             <h1><label for="follow-switch">跟手模式</label></h1>
             <input id="follow-switch" type="checkbox" class="switch" aria-describedby="follow-status">
@@ -207,7 +207,7 @@
             <div id="follow-record-error" role="alert"></div>
             <footer><button id="follow-close" class="button" type="button">取消录制</button></footer>
           </dialog>
-        </section>
+        </section><!-- /follow -->
         <section id="capabilities" hidden>
           <div class="row">
             <h1>能力状态</h1>
