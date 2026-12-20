@@ -19,11 +19,16 @@ if (process.env.READY_DELAY) await new Promise((resolve) => setTimeout(resolve, 
 const stored = JSON.parse(process.env.FAKE_SECRETS);
 const secrets = new Map(Object.entries(stored ?? {}));
 const available = (level) => ({ available: true, level });
+const target = process.env.FAKE_TARGET;
 emit({
   event: "ready",
   version: 1,
   followMode: { available: true },
   capabilities: {
+    ...(target && {
+      targetWindow:
+        target === "unsupported" ? { available: false, level: "none", reason: "no_kwin" } : available("kwin"),
+    }),
     hotkeys: available("global"),
     paste: available(process.env.FAKE_PASTE),
     selection: available(process.env.FAKE_SELECTION_LEVEL ?? "direct"),
@@ -64,6 +69,10 @@ createInterface({ input: process.stdin })
       else secrets.delete(provider);
       emit({ event: "secret", id, ok: true });
     }
+    if (cmd === "captureTarget")
+      emit({ event: "targetCaptured", id, target: target === "captureFailed" ? null : "window-A" });
+    if (cmd === "pasteTarget" && target !== "timeout")
+      emit({ event: "targetPasted", id, ok: target === "success", reason: target });
     if (cmd === "record") {
       emit({ event: "recording", id });
       emit({ event: "level", id, value: 0.4 });

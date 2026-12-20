@@ -7,6 +7,7 @@
 #include "secrets.h"
 #include "selection.h"
 #include "shortcuts.h"
+#include "target-window.h"
 #include "tray.h"
 
 #include <QApplication>
@@ -29,7 +30,7 @@ static QJsonObject unavailable(const QString &reason)
     return {{"available", false}, {"level", "none"}, {"reason", reason}};
 }
 
-static void command(const QJsonObject &request, Recorder &recorder, Paste &paste, Secrets &secrets,
+static void command(const QJsonObject &request, Recorder &recorder, Paste &paste, TargetWindow &target, Secrets &secrets,
                     Selection &selection, Shortcuts &shortcuts, FollowMode &follow,
                     Bar &bar, Tray &tray, Notifications &notifications)
 {
@@ -54,6 +55,10 @@ static void command(const QJsonObject &request, Recorder &recorder, Paste &paste
         recorder.start(id);
     } else if (cmd == "stop" || cmd == "cancel") {
         recorder.stop(id, cmd == "cancel");
+    } else if (cmd == "captureTarget") {
+        sendEvent(target.capture(id));
+    } else if (cmd == "pasteTarget") {
+        sendEvent(target.write(request, paste, follow));
     } else if (cmd == "paste" || cmd == "clipboard") {
         const bool copy = cmd == "clipboard";
         const auto text = request["text"].toString();
@@ -110,6 +115,7 @@ int main(int argc, char **argv)
     QObject::connect(&follow, &FollowMode::eventReady, sendEvent);
     std::unique_ptr<Portal> portal;
     Paste paste(clipboard);
+    TargetWindow target;
     std::unique_ptr<Recorder> recorder;
     auto probeRecording = [&] {
         if (!recorder || !recorder->available()) {
@@ -172,7 +178,7 @@ int main(int argc, char **argv)
             if (request["cmd"] == "authorize" && request["id"].toInteger() > 0)
                 authorize(request);
             else
-                command(request, *recorder, paste, secrets, selection, shortcuts, follow, bar, tray, notifications);
+                command(request, *recorder, paste, target, secrets, selection, shortcuts, follow, bar, tray, notifications);
         }
         input.setEnabled(true);
     };
@@ -186,6 +192,8 @@ int main(int argc, char **argv)
         pending.append(buffer, n);
         consume();
     });
+    capabilities["targetWindow"] = target.initialize()
+        ? QJsonObject{{"available", true}, {"level", "kwin"}} : unavailable("no_kwin");
     capabilities["notifications"] = notifications.initialize()
         ? QJsonObject{{"available", true}, {"level", "system"}} : unavailable("no_notification_service");
     auto report = [&] {

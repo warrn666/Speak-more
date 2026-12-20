@@ -211,6 +211,13 @@ export default {
     "failed": "糾正失敗，請重試",
     "saveFailed": "糾錯未儲存，請重試"
   },
+  "targetWindow": {
+    "copied": "未能確認寫回，文字已複製，請手動貼上",
+    "copyFailed": "未能確認寫回或複製，請從最近聽寫取回文字",
+    "noKwin": "KWin 指令碼不可用，成品寫入當前視窗",
+    "unsupported": "小幫手不支援鎖定視窗，成品寫入當前視窗",
+    "label": "鎖定開始聽寫時的視窗"
+  },
   "follow": {
     "rules_missing": "缺少鍵盤權限規則。安裝後請重新插拔鍵盤或重新登入，再重新檢查。",
     "uinput_denied": "沒有讀寫 /dev/uinput 的權限，請重新登入。",

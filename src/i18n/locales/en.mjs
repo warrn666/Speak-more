@@ -102,6 +102,13 @@ export default {
     failed: "Correction failed. Try again.",
     saveFailed: "The correction was not saved. Try again.",
   },
+  targetWindow: {
+    copied: "Could not confirm delivery. Text copied. Paste it manually.",
+    copyFailed: "Could not confirm delivery or copy the text. Retrieve it from Recent Dictations.",
+    noKwin: "KWin scripting is unavailable. Dictation goes to the current window.",
+    unsupported: "This helper cannot lock windows. Dictation goes to the current window.",
+    label: "Lock the window where dictation starts",
+  },
   follow: {
     rules_missing:
       "Keyboard permission rules are missing. After installing them, reconnect your keyboard or sign in again, then check again.",

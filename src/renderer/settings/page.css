@@ -622,7 +622,8 @@ dd:last-child::before {
 #hotkey-list {
   margin: var(--space-6) 0 var(--space-4);
 }
-#hotkey-list .row {
+#hotkey-list .row,
+#target-window .row {
   min-height: 4rem;
   padding-block: var(--space-3);
 }

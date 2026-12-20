@@ -23,8 +23,8 @@ function featureOf({ kind = "dictate" }) {
  * @param {object} deps
  * @param {string} deps.recordingsDir
  * @param {{ add: Function }} deps.history
- * @param {(text: string) => Promise<{ ok: boolean }>} deps.paste
- * @param {(text: string) => Promise<string>} deps.writeClipboard
+ * @param {(text: string, target?: object) => Promise<{ ok: boolean }>} deps.paste
+ * @param {(text: string, locked?: boolean) => Promise<string>} deps.writeClipboard
  * @param {{ warn: Function, error: Function }} deps.log
  */
 export function createDelivery({ recordingsDir, history, paste, writeClipboard, log, now = () => new Date() }) {
@@ -62,18 +62,18 @@ export function createDelivery({ recordingsDir, history, paste, writeClipboard, 
      * 成品回来了：先落盘，再贴。贴不进去时把文字放进剪贴板，用户不会丢字。
      * @returns {Promise<{ notice: object | string | null }>} notice 是要在悬浮条上告诉用户的话（msg，悬浮条按界面语言翻）
      */
-    async completed(payload) {
+    async completed(payload, target) {
       if (typeof payload.text !== "string") throw new TypeError("text 不是字符串");
       record(payload, { status: "completed", refinedText: payload.text, error: null });
       if (payload.text === "") return { notice: msg("delivery.silent") };
       try {
-        const result = await paste(payload.text);
+        const result = await paste(payload.text, target);
         if (result.ok) return { notice: null };
         log.warn("paste_not_permitted", { audio_id: payload.audioId, reason: result.reason });
       } catch (error) {
         log.error("paste_failed", { audio_id: payload.audioId, error: String(error?.message ?? error) });
       }
-      return { notice: await writeClipboard(payload.text) };
+      return { notice: await writeClipboard(payload.text, !!target) };
     },
 
     /** 这次听写失败了：录音和原因记进历史 */

@@ -309,7 +309,13 @@ function element(tag, text, style = "") {
   el.className = style;
   return el;
 }
-function renderHotkeys({ hotkeys, capabilities, followMode }) {
+function renderHotkeys({ hotkeys, capabilities, followMode, lockTargetWindow }) {
+  $("target-window").hidden = welcome;
+  $("target-label").textContent = lockTargetWindow.label;
+  $("target-info").textContent = lockTargetWindow.message;
+  $("target-info").hidden = !lockTargetWindow.message;
+  $("target-switch").checked = lockTargetWindow.enabled;
+  $("target-switch").disabled = !lockTargetWindow.available;
   if (welcome) {
     hotkeys = hotkeys.filter(({ id }) => id === "dictate" || id === "correct");
     const complete = hotkeys.every(({ trigger }) => trigger);
@@ -343,6 +349,18 @@ function renderHotkeys({ hotkeys, capabilities, followMode }) {
           ? "正在读取热键…"
           : "系统热键服务不可用";
 }
+$("target-switch").onchange = () => {
+  const toggle = $("target-switch");
+  perform("hotkey-error", async () => {
+    try {
+      renderHotkeys(await request({ lockTargetWindow: toggle.checked }));
+    } catch (error) {
+      toggle.checked = !toggle.checked;
+      throw error;
+    }
+  });
+};
+
 function refreshHotkeys() {
   return perform("hotkey-error", async () => renderHotkeys(await request()));
 }

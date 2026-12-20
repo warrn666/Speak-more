@@ -33,6 +33,7 @@ export function createSettingsApi({
   authorize,
   configureShortcuts,
   followMode,
+  lockTargetWindow,
 }) {
   const option = ({ id, name, defaultModel, models }) => ({
     id,
@@ -48,6 +49,7 @@ export function createSettingsApi({
 
   async function read() {
     await Promise.all([firstReport, autostart.ready]);
+    const target = capabilities()?.targetWindow;
     const { transcriber, polish, bailianRegion, customTranscriberUrl, customPolishUrl } = service.route;
     const first = cloudTranscriberOf(transcriber)?.vendor ?? "local";
     return {
@@ -71,6 +73,15 @@ export function createSettingsApi({
       sources: keys.sources(),
       capabilities: capabilities(),
       levelNames: { primary: say("levels.primary") },
+      lockTargetWindow: {
+        enabled: lockTargetWindow(),
+        available: target?.available === true,
+        message:
+          target?.available === true
+            ? ""
+            : say(target?.reason === "no_kwin" ? "targetWindow.noKwin" : "targetWindow.unsupported"),
+        label: say("targetWindow.label"),
+      },
       followMode: followMode.state,
       hotkeys: portalBindings(say).map(({ id, description }) => ({
         id,
@@ -126,6 +137,10 @@ export function createSettingsApi({
       if (body.usage.action === "clear" && body.usage.confirmed === true) history.clearUsage();
       else if (body.usage.action !== "list") return { error: "无效的用量操作" };
       return usageReport(history);
+    }
+    if (typeof body?.lockTargetWindow === "boolean") {
+      lockTargetWindow(body.lockTargetWindow);
+      return read();
     }
     if (object(body?.followMode)) return followMode.change(body.followMode);
     if (["hotkeys", "permissions", "done"].includes(body?.welcomeStep))
