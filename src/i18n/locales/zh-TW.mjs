@@ -548,6 +548,24 @@ export default {
     "envNextLaunch": "環境變數 {variable} 優先 · 下次啟動仍按它"
   },
   "vocabulary": {
+    "entryCount": {
+      "other": "{count} 個詞條"
+    },
+    "relevance": {
+      "byAdded": "按新增時間",
+      "byHits": "按命中次數",
+      "sort": "詞條排序",
+      "always": "每次都送",
+      "relevant": "相關時才送",
+      "status": "生效狀態",
+      "hits": "命中次數",
+      "lastHit": "最近命中",
+      "never": "從未命中",
+      "term": "標準寫法",
+      "misheard": "聽錯寫法",
+      "local": "命中資料僅存本機",
+      "preview": "未在當前場景啟用 · 按單獨使用預覽"
+    },
     "problems": {
       "empty": "請輸入一個詞",
       "tooLong": "一個詞最多 {max} 個字"

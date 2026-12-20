@@ -423,6 +423,7 @@ const autostart = createAutostart(paths.settingsFile, step === "key");
 const firstReport = Promise.withResolvers();
 const deadline = setTimeout(firstReport.resolve, 2500).unref();
 const settingsPage = startSettingsServer({
+  settingsFile: paths.settingsFile,
   say: t,
   corrections,
   firstReport: firstReport.promise,

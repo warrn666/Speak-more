@@ -5,11 +5,25 @@ const vocabularyValue = $("vocabulary-value");
 const variantList = $("variant-list");
 const bookIcon = () => $("book-icon").content.cloneNode(true);
 
+const vocabularySort = $("vocabulary-sort");
+vocabularySort.setAttribute("aria-label", vocabularyLabels.sort);
+vocabularySort.querySelector("[value=added] + span").textContent = vocabularyLabels.byAdded;
+vocabularySort.querySelector("[value=hits] + span").textContent = vocabularyLabels.byHits;
+const hitTime = new Intl.DateTimeFormat(vocabularyLabels.locale, {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 async function updateVocabulary(action, params = {}, bookId) {
   const editing = vocabularyDialog.open;
   await perform(editing ? "vocabulary-edit-error" : "vocabulary-error", async () => {
-    const { items } = await request({ vocabulary: { action, ...params } });
+    const { items, activeBooks, sort } = await request({ vocabulary: { action, ...params } });
     if (editing) vocabularyDialog.close();
+    vocabularySort.querySelector(`[value=${sort}]`).checked = true;
+    for (const book of items) book.active = activeBooks.includes(book.id);
     showVocabulary(items, bookId);
     if (action !== "list") toast(action.startsWith("delete") ? "已删除" : "已保存");
   });
@@ -32,7 +46,7 @@ function bookRow(book, items) {
     .slice(0, 3)
     .map((entry) => entry.standard)
     .join("、");
-  title.append(element("strong", name), element("small", `${entries.length} 个词条${sample ? ` · ${sample}` : ""}`));
+  title.append(element("strong", name), element("small", `${book.countLabel}${sample ? ` · ${sample}` : ""}`));
   const actions = element("div", "", "style-actions");
   actions.append(
     vocabularyButton(
@@ -72,7 +86,29 @@ function entryRow(book, entry) {
       "plain problem",
     ),
   );
-  row.append(element("strong", standard), element("p", misheard.join("、") || "—"), actions);
+  const spelling = element("div", "", "style-info");
+  spelling.append(element("strong", standard));
+  if (misheard.length) {
+    const variants = element("small", misheard.join("、"));
+    variants.title = vocabularyLabels.misheard;
+    spelling.append(variants);
+  }
+  const status = element(
+    "span",
+    entry.alwaysSent ? vocabularyLabels.always : vocabularyLabels.relevant,
+    "entry-status",
+  );
+  status.classList.toggle("always", entry.alwaysSent);
+  const count = element("span", String(entry.hitCount), "entry-count");
+  count.prepend(element("small", vocabularyLabels.hits));
+  const last = element("small", vocabularyLabels.never, "entry-last");
+  if (entry.lastHitAt !== null) {
+    const time = element("time", hitTime.format(entry.lastHitAt));
+    time.dateTime = new Date(entry.lastHitAt).toISOString();
+    last.replaceChildren(time);
+  }
+  last.title = vocabularyLabels.lastHit;
+  row.append(spelling, status, count, last, actions);
   return row;
 }
 
@@ -86,8 +122,10 @@ function showVocabulary(items, bookId) {
   $("vocabulary-error").textContent = "";
   $("vocabulary-title").textContent = book?.name ?? "专有词典";
   $("vocabulary-hint").textContent = book
-    ? `共 ${book.entries.length} 个词条。转写只使用标准写法，润色时会参考听错写法。`
+    ? `${book.countLabel} · ${vocabularyLabels.local}`
     : "在「场景」中选择听写时使用的词典。可以按项目、领域或人名分别建词典。";
+  if (book && !book.active) $("vocabulary-hint").append(element("small", vocabularyLabels.preview));
+  vocabularySort.hidden = !book?.entries.length;
   $("vocabulary-add-label").textContent = book ? "添加词条" : "新建词典";
   $("vocabulary-add").disabled = false;
   $("vocabulary-add").onclick = () => editVocabulary(book, book ? {} : undefined);
@@ -103,8 +141,24 @@ function showVocabulary(items, bookId) {
     list.append(empty);
   } else if (book) {
     const heading = element("div", "", "entry-row entry-heading");
-    heading.append(element("small", "标准写法"), element("small", "听错写法"));
-    list.append(heading, ...book.entries.map((entry) => entryRow(book, entry)));
+    const { term, misheard, status, hits, lastHit } = vocabularyLabels;
+    heading.append(...[`${term} / ${misheard}`, status, hits, lastHit].map((title) => element("small", title)));
+    let selected = vocabularySort.querySelector(":checked");
+    const renderEntries = () => {
+      const entries =
+        selected.value === "hits" ? book.entries.toSorted((a, b) => b.hitCount - a.hitCount) : book.entries;
+      list.replaceChildren(heading, ...entries.map((entry) => entryRow(book, entry)));
+    };
+    vocabularySort.onchange = async ({ target }) => {
+      await perform("vocabulary-error", async () => {
+        await request({ vocabulary: { action: "sort", sort: target.value } });
+        selected = target;
+        renderEntries();
+      });
+      selected.checked = true;
+      selected.focus({ preventScroll: true });
+    };
+    renderEntries();
   } else list.append(...items.map((item) => bookRow(item, items)));
 }
 

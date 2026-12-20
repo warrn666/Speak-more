@@ -366,3 +366,12 @@ export function readFollowMode(file) {
 export function saveFollowMode(file, followMode) {
   writeFile(file, { ...readFile(file), followMode });
 }
+
+export function readVocabularySort(file) {
+  return readFile(file).vocabularySort === "hits" ? "hits" : "added";
+}
+
+export function saveVocabularySort(file, sort) {
+  if (sort !== "added" && sort !== "hits") throw new Error("无效的词条排序方式");
+  writeFile(file, { ...readFile(file), vocabularySort: sort });
+}

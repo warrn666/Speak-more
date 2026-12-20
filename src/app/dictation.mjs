@@ -68,11 +68,12 @@ export function createDictation({ send, service, history, delivery, vocabulary, 
       sceneId: scene.id,
       collection: scene.collection,
       task: dictate.bind({ output_script: settings.outputScript.value, style }),
+      dictionaries: scene.dictionaries,
       vocabulary: vocabulary.forDictation(scene.dictionaries),
     };
   }
 
-  async function refine(payload, { task, vocabulary, sceneId, collection }) {
+  async function refine(payload, { task, vocabulary: entries, dictionaries, sceneId, collection }) {
     const { polish: choice, bailianRegion, customPolishUrl } = service.route;
     payload.correction = {
       sceneId,
@@ -85,13 +86,19 @@ export function createDictation({ send, service, history, delivery, vocabulary, 
       audioId: payload.audioId,
       mimeType: payload.mimeType,
       task,
-      vocabulary,
+      vocabulary: entries,
       onTranscript: (text) => {
         payload.original = text;
       },
       signal: AbortSignal.timeout(20000),
     });
     payload.text = text;
+    // 成品已生成，命中数据写入失败也不能影响投递。
+    try {
+      vocabulary.recordHits(dictionaries, text);
+    } catch {
+      log.warn("vocabulary_hits_failed", { audio_id: payload.audioId });
+    }
   }
 
   async function finish(current) {

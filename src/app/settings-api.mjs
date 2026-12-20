@@ -3,17 +3,24 @@ import { problemOf } from "../i18n/index.mjs";
 import { DEFAULT_TRANSCRIBER, downloadSize, findModel, MODELS } from "../models/catalog.mjs";
 import { localAsrInstallCommand, probeTranscriber } from "../models/runtime.mjs";
 import { privacy } from "../renderer/settings/privacy.mjs";
-import { CLOUD_TRANSCRIBERS, cloudTranscriberOf } from "../server/asr/cloud/vendors.mjs";
+import {
+  CLOUD_TRANSCRIBERS,
+  cloudModelOf,
+  cloudTranscriberOf,
+  findCloudTranscriber,
+} from "../server/asr/cloud/vendors.mjs";
 import { CHAT_VENDORS, formatChatChoice } from "../server/chat/vendors.mjs";
 import { dictate } from "../server/tasks/dictate/index.mjs";
 import { styleDraft } from "../server/tasks/dictate/styles.mjs";
 import { recordingExpiresAt } from "../storage/history.mjs";
+import { readVocabularySort, saveVocabularySort } from "../storage/settings.mjs";
 import { usageReport } from "../usage/report.mjs";
 import { fitPromptTerms } from "../vocabulary/support.mjs";
 
 const object = (value) => value && typeof value === "object" && !Array.isArray(value);
 
 export function createSettingsApi({
+  settingsFile,
   say,
   corrections,
   firstReport,
@@ -171,11 +178,21 @@ export function createSettingsApi({
     }
     if (object(body?.vocabulary)) {
       try {
-        if (body.vocabulary.action === "list") return vocabulary.list();
-        const result = vocabulary.change(body.vocabulary);
-        if (body.vocabulary.action !== "delete") return result;
-        scenes.reconcile(result.items);
-        return vocabulary.list();
+        if (body.vocabulary.action === "sort") {
+          saveVocabularySort(settingsFile, body.vocabulary.sort);
+          return { sort: body.vocabulary.sort };
+        }
+        if (body.vocabulary.action !== "list") {
+          const result = vocabulary.change(body.vocabulary);
+          if (body.vocabulary.action === "delete") scenes.reconcile(result.items);
+        }
+        const { transcriber } = service.route;
+        const cloud = cloudTranscriberOf(transcriber);
+        const model = cloud ? cloudModelOf(findCloudTranscriber(cloud.vendor), cloud.model) : findModel(transcriber);
+        const result = vocabulary.forSettings(scenes.active().dictionaries, model?.vocabulary);
+        result.sort = readVocabularySort(settingsFile);
+        for (const book of result.items) book.countLabel = say("vocabulary.entryCount", { count: book.entries.length });
+        return result;
       } catch (error) {
         return { error: say.text(problemOf(error)) };
       }
@@ -186,9 +203,9 @@ export function createSettingsApi({
         if (["try", "prompt"].includes(body.style.action)) {
           const task = dictate.bind({ output_script: outputScript, style: styleDraft(body.style) });
           const terms = vocabulary.forDictation(scenes.active().dictionaries);
-          if (body.style.action === "prompt") return { prompt: task.polish.system(fitPromptTerms(terms)) };
           const recent = history.list({ limit: 1 })[0]?.original ?? "";
           const original = recent.trim() ? recent : "嗯那个我们明天，不对，后天下午开会，然后记得带上报价单";
+          if (body.style.action === "prompt") return { prompt: task.polish.system(fitPromptTerms(terms, original)) };
           const { text } = await service.tryStyle(original, { task, vocabulary: terms });
           return { original, text, example: !recent.trim() };
         }

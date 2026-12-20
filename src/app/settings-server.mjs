@@ -3,13 +3,15 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { findLocale } from "../i18n/index.mjs";
 import { findTheme } from "../themes/index.mjs";
 import { createSettingsApi } from "./settings-api.mjs";
 
 const token = () => randomBytes(32).toString("base64url");
 
 // 单次响应带齐静态资源，会话只保留在页面中，无需给其他回环端口发 Cookie。
-function renderPage(theme, nonce, session) {
+function renderPage(theme, nonce, session, locale) {
+  const labels = findLocale(locale).messages.vocabulary.relevance;
   const read = (name) => readFileSync(new URL(`../renderer/settings/${name}`, import.meta.url), "utf8");
   const colors = findTheme(theme).window;
   const variables = (palette) =>
@@ -29,7 +31,8 @@ ${read("recent.css")}
 ${read("correction.css")}
 ${read("usage.css")}`;
   const logo = readFileSync(new URL("../../assets/icon.svg", import.meta.url), "utf8");
-  const script = `${read("privacy.mjs")}\n${read("page.mjs")}
+  const script = `const vocabularyLabels = ${JSON.stringify({ ...labels, locale }).replaceAll("<", "\\u003c")};
+${read("privacy.mjs")}\n${read("page.mjs")}
 ${read("follow.mjs")}
 ${read("styles.mjs")}
 ${read("vocabulary.mjs")}
@@ -86,7 +89,7 @@ export async function startSettingsServer(options) {
         `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'`,
       );
       try {
-        const html = renderPage(options.theme, nonce, session);
+        const html = renderPage(options.theme, nonce, session, options.say.locale);
         return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
       } catch {
         return res.writeHead(500).end();
