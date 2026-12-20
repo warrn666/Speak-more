@@ -19,13 +19,17 @@ const hitTime = new Intl.DateTimeFormat(vocabularyLabels.locale, {
 
 async function updateVocabulary(action, params = {}, bookId) {
   const editing = vocabularyDialog.open;
-  await perform(editing ? "vocabulary-edit-error" : "vocabulary-error", async () => {
+  const importing = importDialog.open;
+  await perform(importing ? "import-error" : editing ? "vocabulary-edit-error" : "vocabulary-error", async () => {
     const { items, activeBooks, sort } = await request({ vocabulary: { action, ...params } });
     if (editing) vocabularyDialog.close();
+    if (importing) importDialog.close();
     vocabularySort.querySelector(`[value=${sort}]`).checked = true;
     for (const book of items) book.active = activeBooks.includes(book.id);
     showVocabulary(items, bookId);
-    if (action !== "list") toast(action.startsWith("delete") ? "已删除" : "已保存");
+    if (importing) toast(transfer.imported);
+    else if (action === "restore") toast(transfer.restored);
+    else if (action !== "list") toast(action.startsWith("delete") ? "已删除" : "已保存");
   });
   if (!vocabularyDialog.open && $("vocabulary-error").textContent)
     $("vocabulary-error").scrollIntoView({ block: "nearest" });
@@ -57,6 +61,7 @@ function bookRow(book, items) {
       },
       "",
     ),
+    ...bookTransferButtons(book),
     vocabularyButton("改名", () => editVocabulary(book)),
     vocabularyButton(
       "删除",
@@ -127,6 +132,8 @@ function showVocabulary(items, bookId) {
   if (book && !book.active) $("vocabulary-hint").append(element("small", vocabularyLabels.preview));
   vocabularySort.hidden = !book?.entries.length;
   $("vocabulary-add-label").textContent = book ? "添加词条" : "新建词典";
+  $("import-open").disabled = false;
+  $("import-open").onclick = () => openImport(items, book);
   $("vocabulary-add").disabled = false;
   $("vocabulary-add").onclick = () => editVocabulary(book, book ? {} : undefined);
   const list = $("vocabulary-list");

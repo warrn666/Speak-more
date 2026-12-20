@@ -51,6 +51,31 @@ Open the model providers page in settings to see where your audio and text go.
 - **Text** goes to your polishing provider along with style instructions and relevant dictionary terms, even after on-device transcription. When you request a correction, the polishing model used for that dictation compares the original result with your edited text.
 - **Local storage.** SpeakMore saves API keys in the system keyring. It keeps the last 20 dictations, including failures, and saves failed recordings locally for retries. Usage data includes call counts, audio duration, token counts and wait times. It contains no dictated text.
 
+## Sharing a dictionary with your team
+
+In settings, open **专有词典** (Dictionaries) and select **Export JSON** beside a dictionary. Share the file with your team. Each file contains one dictionary with its standard spellings and commonly misheard forms. Hit data stays on your device.
+
+Choose **Import** to download the JSON or CSV template. In Excel, put the standard spelling in the first column and one misheard form in each subsequent column. Single-column CSV and one term per line also work. Choose an existing dictionary or name a new one, select the file and preview the changes. Check the additions, deletions, changes and skipped rows before confirming. JSON entry numbers and CSV line numbers start at 1.
+
+**Import replaces the entire destination.** Entries missing from the file are removed. Unchanged standard spellings keep their local hits. **Restore backup** returns entries and hits to their state before the last import, replacing any later edits. Enable a new dictionary in your scene.
+
+```sh
+speakmore dict export team.json --book Engineering
+speakmore dict import team.json --new Engineering
+speakmore dict import team.json --book Engineering --yes
+```
+
+The CLI defaults to the first dictionary. Omit the export path to print JSON. Import always shows a preview. Use `--yes` to skip confirmation in scripts.
+
+## Creating a dictionary with AI
+
+Use **Copy instructions for AI** in the import dialog or give your AI the following instructions. Review the JSON before importing it.
+
+```text
+Find proper names, product names and technical terms in this project’s source code and documentation that are easy to mishear during dictation. Deduplicate them using the project’s standard spelling, preserving case and punctuation. Output only JSON for one SpeakMore dictionary with format "speakmore-dictionary" and version 1. Each item in entries has a standard spelling in standard and an array of commonly misheard strings in misheard. Use an empty array when unsure. Include at most 5000 entries and 50 characters per spelling. Omit hit data, secrets and personal information. Example
+{"format":"speakmore-dictionary","version":1,"entries":[{"standard":"SpeakMore","misheard":["Speak More","斯皮克莫"]},{"standard":"KDE","misheard":[]}]}
+```
+
 ## Command line
 
 After installing the RPM, run `speakmore` to start. Check the status with `speakmore status --json` and enter a key at the hidden prompt with `speakmore key bailian`. Run `speakmore help` for full usage.
@@ -70,7 +95,8 @@ After installing the RPM, run `speakmore` to start. Check the status with `speak
 | `speakmore usage [--json]` | View monthly and cumulative usage by provider and model |
 | `speakmore dict [--json]` | List standard spellings in your dictionaries |
 | `speakmore dict add <term>…` / `speakmore dict remove <term>…` | Add or remove terms |
-| `speakmore dict import <file>` | Import a single-column CSV or a text file with one term per line |
+| `speakmore dict export [<file>] [--book <name>]` | Export one dictionary as JSON |
+| `speakmore dict import <file> [--book <name>] [--yes]` | Preview and replace from JSON, CSV or text. Use `--new <name>` to create a dictionary |
 | `speakmore transcriber [<model>]` | List or select transcription models. Use `custom/<model> --url <url>` for a custom endpoint |
 | `speakmore transcriber download <model>` / `speakmore transcriber cancel <model>` | Start or cancel a model download |
 | `speakmore transcriber delete <model> [--yes]` | Delete an on-device model that is not in use |

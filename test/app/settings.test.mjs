@@ -1736,3 +1736,61 @@ test("没有 KWin 时设置页按界面语言说明原因，保留用户关闭�
   assert.match(lockTargetWindow.label, /window/);
   assert.match(lockTargetWindow.message, /KWin/);
 });
+
+test("设置页预览大文件、确认覆盖、导出单本、恢复和新建专有词典", async (t) => {
+  const app = await boot(t, { initialConfig: { "vocabulary.json": ["旧词", "KDE"] } });
+  const books = await dictionaryApi(app);
+  const [{ id }] = (await books("list")).items;
+  const file = Buffer.from(`标准写法,常被听成 1\nKDE,凯迪\n,空\n新词\n${" ".repeat(17000)}`).toString("base64");
+  const input = { id, file, filename: "team.csv" };
+  const preview = await books("previewImport", input);
+  assert.deepEqual([preview.added, preview.deleted, preview.changed, preview.invalid], [1, 1, 1, [3]]);
+  await books("import", input, 400);
+  assert.equal((await books("list")).items[0].entries[0].standard, "旧词");
+  const result = await books("import", { ...input, revision: preview.revision });
+  assert.equal(result.items[0].canRestore, true);
+  assert.equal(result.items[0].backup, undefined);
+  const exported = await books("export", { id });
+  assert.deepEqual(exported, {
+    format: "speakmore-dictionary",
+    version: 1,
+    entries: [
+      { standard: "KDE", misheard: ["凯迪"] },
+      { standard: "新词", misheard: [] },
+    ],
+  });
+  assert.equal((await books("restore", { id })).items[0].entries[0].standard, "旧词");
+  const copy = { name: "项目", file: Buffer.from(JSON.stringify(exported)).toString("base64"), filename: "copy.json" };
+  const { revision } = await books("previewImport", copy);
+  assert.equal((await books("list")).items.length, 1);
+  const { items } = await books("import", { ...copy, revision });
+  assert.equal(items[1].name, "项目");
+  assert.deepEqual(await books("export", { id: items[1].id }), exported);
+  await books("previewImport", { ...input, file: Buffer.from([0, 1]).toString("base64") }, 400);
+});
+
+test("命令行导出指定词典，导入先预览，非交互须 --yes，覆盖与新建结果在设置页可见", async (t) => {
+  const app = await boot(t, { initialConfig: { "vocabulary.json": ["旧词"] } });
+  const books = await dictionaryApi(app);
+  const {
+    items: [original, team],
+  } = await books("save", { name: "团队" });
+  await books("saveEntry", { id: team.id, standard: "GitHub", misheard: ["吉哈布"] });
+  const file = join(app.home, "team.json");
+  await app.cli("dict", "export", file, "--book", "团队");
+  assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), await books("export", { id: team.id }));
+  await assert.rejects(
+    app.cli("dict", "import", file),
+    (e) => /新增 1.*删除 1.*改动 0/.test(e.stdout) && /--yes/.test(e.stderr),
+  );
+  assert.equal((await books("list")).items[0].entries[0].standard, "旧词");
+  const result = await app.cli("dict", "import", file, "--book", original.name, "--yes");
+  assert.match(result, /新增 1.*删除 1.*改动 0.*已导入/s);
+  assert.deepEqual((await books("list")).items[0].entries[0].misheard, ["吉哈布"]);
+  await books("restore", { id: original.id });
+  await app.cli("dict", "import", file, "--new", "副本", "--yes");
+  assert.deepEqual(
+    (await books("list")).items.map((book) => book.entries[0].standard),
+    ["旧词", "GitHub", "GitHub"],
+  );
+});

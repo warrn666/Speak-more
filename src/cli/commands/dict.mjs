@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { LocalizedError, msg } from "../../i18n/index.mjs";
 import { openVocabulary, readImportFile } from "../../storage/vocabulary.mjs";
 import { parse, say, UsageError } from "../common.mjs";
@@ -8,10 +9,17 @@ import { parse, say, UsageError } from "../common.mjs";
 const usage = () => new UsageError(msg("cli.dict.usage"));
 
 export async function dict(args, io) {
-  const { values, positionals } = parse(args, { json: { type: "boolean", default: false } });
+  const { values, positionals } = parse(args, {
+    json: { type: "boolean" },
+    yes: { type: "boolean" },
+    book: { type: "string" },
+    new: { type: "string" },
+  });
   const [action, ...rest] = positionals;
   // --json 只给"看"用：加、删、导入的结果是给人看的话
   if (values.json && action !== undefined) throw usage();
+  if ((values.yes || values.new !== undefined) && action !== "import") throw usage();
+  if (values.book !== undefined && (values.new !== undefined || !["import", "export"].includes(action))) throw usage();
   const vocabulary = openVocabulary(io.paths.dictionariesFile, io.paths.vocabularyFile);
 
   if (action === undefined) {
@@ -54,19 +62,45 @@ export async function dict(args, io) {
     return missing.length > 0 ? 1 : 0;
   }
 
-  if (action === "import") {
-    if (rest.length !== 1) throw usage();
-    const preview = vocabulary.preview(await readImportFile(rest[0]));
-    const added = vocabulary.importTerms(preview.terms);
-    say(
-      io,
-      msg("cli.dict.imported", {
-        count: added,
-        existing: preview.existing,
-        duplicates: preview.duplicates,
-        invalid: preview.invalid,
-      }),
-    );
+  if (action === "import" || action === "export") {
+    if (rest.length > 1 || (action === "import" && !rest[0])) throw usage();
+    const { items } = vocabulary.list();
+    const selected = values.book === undefined ? items[0] : items.find((book) => book.name === values.book);
+    if (!selected && values.book !== undefined) throw new LocalizedError(msg("vocabulary.missingBook"));
+    const [filename] = rest;
+    if (action === "export") {
+      const data = JSON.stringify(vocabulary.exportBook(selected?.id), null, 2);
+      if (!filename) io.out(data);
+      else {
+        try {
+          writeFileSync(filename, `${data}\n`, { flag: "wx", mode: 0o600 });
+        } catch (error) {
+          throw new LocalizedError(msg("vocabulary.unwritable", { file: filename, reason: error.code }), {
+            cause: error,
+          });
+        }
+        say(io, msg("cli.dict.exported", { file: filename }));
+      }
+      return 0;
+    }
+    const target = values.new !== undefined || !selected ? { name: values.new ?? "我的词条" } : { id: selected.id };
+    const input = { ...target, filename, text: await readImportFile(filename) };
+    const preview = vocabulary.previewImport(input);
+    say(io, msg(target.id ? "cli.dict.overwrite" : "cli.dict.create", { name: preview.name }));
+    const { added, deleted, changed, duplicates, invalid } = preview;
+    say(io, msg("cli.dict.preview", { added, deleted, changed, duplicates, invalid: invalid.length }));
+    if (invalid.length)
+      say(io, msg(preview.json ? "cli.dict.indices" : "cli.dict.lines", { numbers: invalid.join(", ") }));
+    if (!preview.canImport) throw new LocalizedError(msg("vocabulary.noEntries"));
+    if (!values.yes) {
+      if (!io.interactive) throw new UsageError(msg("cli.dict.needsConfirm"));
+      if (!(await io.confirm(io.t("cli.dict.confirm")))) {
+        say(io, msg("cli.dict.cancelled"));
+        return 1;
+      }
+    }
+    vocabulary.importBook(input, preview.revision);
+    say(io, msg("cli.dict.imported", { name: preview.name }));
     return 0;
   }
 

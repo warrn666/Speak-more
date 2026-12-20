@@ -1615,14 +1615,18 @@ test("dict remove：删几个词，说删了几个；有不在词典里的照实
   assert.match(none.output.err, /词典中没有/);
 });
 
-test("dict import：一列的 CSV 或一行一个词，已有的、无效的跳过，说清各几个；文件读不出来照实说", async () => {
+test("dict import：列出无效行，取消不写入，确认后按文件顺序覆盖；文件读不出来照实说", async () => {
   await harness().speakmore("dict", "add", "Runzo");
   const file = join(dir, "words.csv");
   writeFileSync(file, `Runzo\nmultica,备注\n"Hello, World"\n${"x".repeat(60)}\n`);
-  const { speakmore, output } = harness();
+  const declined = harness({ confirms: [false] });
+  assert.equal(await declined.speakmore("dict", "import", file), 1);
+  assert.match(declined.output.out, /新增 2.*删除 0.*改动 0.*无效 1.*无效行号 4/s);
+  assert.deepEqual(await storedTerms(), ["Runzo"]);
+  const { speakmore, confirmed } = harness({ confirms: [true] });
   assert.equal(await speakmore("dict", "import", file), 0);
-  assert.match(output.out, /已导入 2 个词.*已在词典中 1 个.*文件内重复 0 个.*无效 1 个/);
-  assert.deepEqual(await storedTerms(), ["multica", "Hello, World", "Runzo"]);
+  assert.match(confirmed[0], /确认导入/);
+  assert.deepEqual(await storedTerms(), ["Runzo", "multica", "Hello, World"]);
   const missing = harness();
   assert.equal(await missing.speakmore("dict", "import", join(dir, "nope.csv")), 1);
   assert.match(missing.output.err, /nope\.csv/);
@@ -1633,7 +1637,7 @@ test("dict import：GBK 存的 CSV（中文 Windows 上 Excel 的默认）照样
   // "埋点,备注" 的 GBK
   writeFileSync(gbk, Buffer.from([0xc2, 0xf1, 0xb5, 0xe3, 0x2c, 0xb1, 0xb8, 0xd7, 0xa2]));
   const { speakmore } = harness();
-  assert.equal(await speakmore("dict", "import", gbk), 0);
+  assert.equal(await speakmore("dict", "import", gbk, "--yes"), 0);
   assert.deepEqual(await storedTerms(), ["埋点"]);
   const binary = join(dir, "bin.csv");
   writeFileSync(binary, Buffer.from([0x7f, 0x45, 0x4c, 0x46, 0, 1, 2]));

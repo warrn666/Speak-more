@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { findLocale } from "../i18n/index.mjs";
 import { browserCommand, supportsFollowMode } from "../platform.mjs";
 import { findTheme } from "../themes/index.mjs";
+import { dictionaryFile, MAX_IMPORT_BYTES } from "../vocabulary/terms.mjs";
 import { createSettingsApi } from "./settings-api.mjs";
 
 const token = () => randomBytes(32).toString("base64url");
@@ -13,7 +14,22 @@ const token = () => randomBytes(32).toString("base64url");
 // 单次响应带齐静态资源，会话只保留在页面中，无需给其他回环端口发 Cookie。
 function renderPage({ theme, platform, say }, nonce, session) {
   const locale = say.locale;
-  const labels = findLocale(locale).messages.vocabulary.relevance;
+  const { relevance, transfer, noEntries } = findLocale(locale).messages.vocabulary;
+  const example = dictionaryFile([
+    { standard: "SpeakMore", misheard: ["Speak More", "斯皮克莫"] },
+    { standard: "KDE", misheard: [] },
+  ]);
+  const labels = {
+    ...relevance,
+    locale,
+    transfer: {
+      ...transfer,
+      example,
+      noEntries,
+      maxBytes: MAX_IMPORT_BYTES,
+      tooLarge: say("vocabulary.fileTooLarge", { max: MAX_IMPORT_BYTES / 1024 / 1024 }),
+    },
+  };
   const follow = supportsFollowMode(platform);
   const read = (name) => readFileSync(new URL(`../renderer/settings/${name}`, import.meta.url), "utf8");
   const colors = findTheme(theme).window;
@@ -34,11 +50,12 @@ ${read("recent.css")}
 ${read("correction.css")}
 ${read("usage.css")}`;
   const logo = readFileSync(new URL("../../assets/icon.svg", import.meta.url), "utf8");
-  const script = `const vocabularyLabels = ${JSON.stringify({ ...labels, locale }).replaceAll("<", "\\u003c")};
+  const script = `const vocabularyLabels = ${JSON.stringify(labels).replaceAll("<", "\\u003c")};
 ${read("privacy.mjs")}\n${read("page.mjs")}
 ${follow ? read("follow.mjs") : ""}
 ${read("styles.mjs")}
 ${read("vocabulary.mjs")}
+${read("dictionary-import.mjs")}
 ${read("scenes.mjs")}
 ${read("recent.mjs")}
 ${read("correction.mjs")}
@@ -111,9 +128,16 @@ export async function startSettingsServer(options) {
       req.setEncoding("utf8");
       for await (const chunk of req) {
         body += chunk;
-        if (body.length > 16384) return res.writeHead(413).end();
+        // 词典文件按原始字节传入，base64 每 3 字节占 4 个字符。
+        if (body.length > 16384 + 4 * Math.ceil(MAX_IMPORT_BYTES / 3)) return res.writeHead(413).end();
       }
-      const result = await api.save(JSON.parse(body));
+      const input = JSON.parse(body);
+      if (
+        body.length > 16384 &&
+        !(Object.keys(input).length === 1 && ["previewImport", "import"].includes(input?.vocabulary?.action))
+      )
+        return res.writeHead(413).end();
+      const result = await api.save(input);
       return json(result.error ? 400 : 200, result);
     } catch {
       return json(400, { error: "请求无效" });

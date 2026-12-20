@@ -10,9 +10,6 @@ export const MAX_TERMS = 5000;
 /** 导入的文件最大多少：同原版（一列的 CSV，5 MB）。词典页和命令行共用 */
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
-/** Windows 上的记事本、Excel 存 UTF-8 时开头会带上它 */
-const BOM = "\uFEFF";
-
 /** 字数：按码点算，表情符号、生僻字算一个 */
 export const termLength = (term) => [...term].length;
 
@@ -40,55 +37,94 @@ export function termProblem(term) {
 /** 认重复用的写法：大小写、全角半角不论（GitHub 和 github 是同一个词，留先加的那个写法） */
 export const termKey = (term) => term.normalize("NFKC").toLowerCase();
 
-/**
- * 导入的文件拆成词：一列的 CSV（原版的做法），或者一行一个词的文本。每行取第一列，空行跳过。
- * 列之间可以是逗号、分号（欧洲区域的 Excel）或制表符；第一列可以用引号括起来，里面的分隔符不算，
- * 两个引号是一个引号。引号里换行的不认（会拆成两行）：词典里的词本来就不该有换行。
- * @param {string} text 文件的内容
- * @returns {{ terms: string[], duplicates: number, invalid: number }}
- *   terms：规整过、文件里不重复的词，按文件里的先后；duplicates：文件里自己重复的；invalid：太长的
- */
-export function parseTermList(text) {
-  const terms = [];
-  const seen = new Set();
-  let duplicates = 0;
-  let invalid = 0;
-  const content = String(text);
-  for (const line of (content.startsWith(BOM) ? content.slice(1) : content).split(/\r\n|\r|\n/)) {
-    const term = normalizeTerm(firstColumn(line));
-    const problem = termProblem(term);
-    if (problem === "empty") continue;
-    if (problem !== null) {
-      invalid += 1;
-      continue;
-    }
-    if (seen.has(termKey(term))) {
-      duplicates += 1;
-      continue;
-    }
-    seen.add(termKey(term));
-    terms.push(term);
+// 每行一个词条。引号内允许分隔符和成对的双引号，不允许跨行。
+function csvRow(line) {
+  const cells = [];
+  const field = /[ ]*(?:"((?:[^"]|"")*)"[ ]*|([^,;\t]*))([,;\t]|$)/y;
+  for (;;) {
+    const match = field.exec(line);
+    if (!match || match[2]?.startsWith('"')) return null;
+    cells.push(match[2] ?? match[1].replaceAll('""', '"'));
+    if (!match[3]) break;
   }
-  return { terms, duplicates, invalid };
+  const [standard, ...variants] = cells;
+  return { standard, misheard: variants.filter((value) => value.trim()) };
 }
 
-/** CSV 一行的第一列 */
-function firstColumn(line) {
-  const start = line.length - line.trimStart().length;
-  if (line[start] !== '"') {
-    const separator = line.search(/[,;\t]/);
-    return separator === -1 ? line : line.slice(0, separator);
+function checkedEntry(row) {
+  if (typeof row?.standard !== "string" || !Array.isArray(row.misheard)) return null;
+  const standard = normalizeTerm(row.standard);
+  if (termProblem(standard)) return null;
+  const variants = new Map();
+  for (const raw of row.misheard) {
+    if (typeof raw !== "string") return null;
+    const term = normalizeTerm(raw);
+    if (termProblem(term)) return null;
+    variants.set(termKey(term), term);
   }
-  let value = "";
-  for (let i = start + 1; i < line.length; i += 1) {
-    if (line[i] !== '"') value += line[i];
-    else if (line[i + 1] === '"') {
-      value += '"';
-      i += 1;
-    } else return value;
+  return { standard, misheard: [...variants.values()] };
+}
+
+export function dictionaryFile(entries) {
+  return {
+    format: "speakmore-dictionary",
+    version: 1,
+    entries: entries.map(({ standard, misheard }) => ({ standard, misheard })),
+  };
+}
+
+// CSV 按行号、JSON 按 entries 中的序号报告无效项，均从 1 开始。
+export function parseTermList(text, filename = "") {
+  const json = /\.json$/i.test(filename) || /^\s*[{[]/.test(text);
+  let rows;
+  if (json) {
+    let data;
+    try {
+      data = JSON.parse(text.trim());
+    } catch {
+      return null;
+    }
+    const { format, version } = dictionaryFile([]);
+    if (data?.format !== format || data.version !== version || !Array.isArray(data.entries)) return null;
+    rows = data.entries;
+  } else rows = text.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
+  const entries = [];
+  const seen = new Set();
+  const invalidRows = [];
+  let duplicates = 0;
+  let first = true;
+  for (const [index, value] of rows.entries()) {
+    let row = value;
+    if (!json) {
+      if (!value.trim()) continue;
+      row = csvRow(value);
+      const header =
+        first &&
+        /^(标准写法|標準寫法|Standard|Standard spelling)$/i.test(row?.standard.trim()) &&
+        /^(常被[听聽]成|Misheard)/i.test(row.misheard[0]?.trim());
+      first = false;
+      if (header) continue;
+    }
+    const entry = checkedEntry(row);
+    if (!entry) {
+      invalidRows.push(index + 1);
+      continue;
+    }
+    const key = termKey(entry.standard);
+    if (seen.has(key)) duplicates++;
+    else {
+      seen.add(key);
+      entries.push(entry);
+    }
   }
-  // 引号没有收尾：到行尾为止都算
-  return value;
+  return {
+    json,
+    entries,
+    terms: entries.map(({ standard }) => standard),
+    duplicates,
+    invalidRows,
+    invalid: invalidRows.length,
+  };
 }
 
 /**
