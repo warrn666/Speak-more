@@ -148,6 +148,7 @@ export async function boot(
   }
   return {
     opened,
+    logs: () => logs,
     saveKey,
     home,
     crash,

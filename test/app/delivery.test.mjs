@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { createDelivery } from "../../src/app/delivery.mjs";
 import { createTranslator } from "../../src/i18n/index.mjs";
 
@@ -17,13 +18,14 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-function setup(paste = async () => ({ ok: true, reason: null })) {
+function setup(paste = async () => ({ ok: true, reason: null }), isHelperReady) {
   const rows = [];
   const pasted = [];
   const clipboard = [];
   const delivery = createDelivery({
     recordingsDir: join(dir, "Recordings"),
     history: { add: (row) => rows.push(row) },
+    isHelperReady,
     paste: (text) => {
       pasted.push(text);
       return paste(text);
@@ -90,6 +92,33 @@ test("粘贴出错：文字放进剪贴板，历史照样记上", async () => {
   assert.equal(notice, "文字已复制，请手动粘贴");
   assert.deepEqual(clipboard, ["我们后天开会。"]);
   assert.equal(rows.length, 1);
+});
+
+test("未提供重启等待机制时，目标窗口关闭仍会立即复制", async () => {
+  const { delivery, clipboard } = setup(async () => ({ ok: false, reason: "missing" }));
+  await delivery.completed(payload(), { token: "A" });
+  assert.deepEqual(clipboard, ["我们后天开会。"]);
+});
+
+test("两次锁定写回都在等待重启时，小帮手一次就绪就补复制两份成品", async () => {
+  let ready = false;
+  const { delivery, clipboard } = setup(
+    async () => {
+      throw new Error("原生小帮手退出了");
+    },
+    () => ready,
+  );
+  const pending = Promise.all([
+    delivery.completed(payload({ text: "第一份" }), { token: "A" }),
+    delivery.completed(payload({ text: "第二份", audioId: crypto.randomUUID() }), { token: "B" }),
+  ]);
+  await setImmediate();
+  assert.deepEqual(clipboard, []);
+  ready = true;
+  delivery.resumeCopies();
+  await setImmediate();
+  assert.deepEqual(clipboard, ["第一份", "第二份"]);
+  await pending;
 });
 
 test("失败的听写：录音和原因都留下", () => {

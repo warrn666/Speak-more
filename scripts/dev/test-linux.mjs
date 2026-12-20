@@ -78,6 +78,7 @@ test("Linux 小帮手无桌面、portal 和 PipeWire 时仍报告 v1 能力、�
   assert.deepEqual(await request({ cmd: "pasteTarget", id: 22, target: "unknown", mode: "direct", text: "成品" }), {
     event: "targetPasted",
     id: 22,
+    focusRestored: true,
     ok: false,
     reason: "failed",
   });
@@ -433,7 +434,7 @@ test("AT-SPI 从独立总线的焦点对象读取 Text 选区", { timeout: 6000 
   assert.deepEqual(await read(), { event: "selection", id: 15, via: "direct", text: "选区👋字" });
 });
 
-async function kwinSession(t) {
+async function kwinSession(t, binary = helperPaths(root).binary) {
   const home = mkdtempSync(resolve(tmpdir(), "speakmore-kwin-"));
   const file = resolve(home, "workspace.json");
   const set = (state) =>
@@ -448,7 +449,7 @@ async function kwinSession(t) {
       exec "$1"
     `,
     "sh",
-    helperPaths(root).binary,
+    binary,
   ]);
   const exit = once(child, "exit");
   t.after(async () => {
@@ -474,7 +475,7 @@ async function kwinSession(t) {
       assert.ok(reply.target);
       return reply.target;
     },
-    paste: (target) => request({ cmd: "pasteTarget", id: 41, mode: "direct", text: "成品", target }),
+    paste: (target, text = "成品") => request({ cmd: "pasteTarget", id: 41, mode: "direct", text, target }),
   };
 }
 
@@ -482,7 +483,13 @@ test("KWin 目标已关闭时报告 missing，不激活其他窗口", { timeout:
   const session = await kwinSession(t);
   const target = await session.capture();
   session.set({ windows: ["B"], active: "B" });
-  assert.deepEqual(await session.paste(target), { event: "targetPasted", id: 41, ok: false, reason: "missing" });
+  assert.deepEqual(await session.paste(target), {
+    event: "targetPasted",
+    id: 41,
+    ok: false,
+    focusRestored: true,
+    reason: "missing",
+  });
   assert.deepEqual(session.state().changes, []);
 });
 
@@ -490,7 +497,13 @@ test("KWin 跨桌面激活最小化的目标，libei 不可用时也切回并恢
   const session = await kwinSession(t);
   const target = await session.capture();
   session.set({ active: "B", desktop: "two", minimized: "A" });
-  assert.deepEqual(await session.paste(target), { event: "targetPasted", id: 41, ok: false, reason: "failed" });
+  assert.deepEqual(await session.paste(target), {
+    event: "targetPasted",
+    id: 41,
+    ok: false,
+    focusRestored: true,
+    reason: "failed",
+  });
   assert.deepEqual(session.state(), {
     windows: ["A", "B"],
     active: "B",
@@ -514,8 +527,58 @@ test("KWin 拒绝激活时报告失败并还原桌面", { timeout: 5000 }, async
   const session = await kwinSession(t);
   const target = await session.capture();
   session.set({ active: "B", desktop: "two", denied: "A" });
-  assert.deepEqual(await session.paste(target), { event: "targetPasted", id: 41, ok: false, reason: "failed" });
+  assert.deepEqual(await session.paste(target), {
+    event: "targetPasted",
+    id: 41,
+    ok: false,
+    focusRestored: true,
+    reason: "failed",
+  });
   assert.equal(session.state().active, "B");
   assert.equal(session.state().desktop, "two");
   assert.deepEqual(session.state().changes, ["A"]);
+});
+
+test("KWin 未能切回与写入失败分别报告", { timeout: 5000 }, async (t) => {
+  const session = await kwinSession(t);
+  const target = await session.capture();
+  session.set({ active: "B", desktop: "two", denied: "B" });
+  assert.deepEqual(await session.paste(target), {
+    event: "targetPasted",
+    id: 41,
+    ok: false,
+    focusRestored: false,
+    reason: "failed",
+  });
+  assert.equal(session.state().active, "A");
+});
+
+function kwinWithInput(t) {
+  const build = resolve(root, "build/test-target");
+  execFileSync("cmake", ["-S", "scripts/dev/test-target", "-B", build]);
+  execFileSync("cmake", ["--build", build, "--parallel", "2"]);
+  return kwinSession(t, resolve(build, "test-target"));
+}
+
+test("KWin 切窗后直接写入失败则模拟粘贴，写入成功但切回失败也不重贴", { timeout: 30000 }, async (t) => {
+  const session = await kwinWithInput(t);
+  const target = await session.capture();
+  session.set({ active: "B", desktop: "two", denied: "B" });
+  assert.deepEqual(await session.paste(target), { event: "targetPasted", id: 41, ok: true, focusRestored: false });
+  assert.deepEqual(session.state().changes, ["A", "B"]);
+  assert.equal((await session.paste(target)).ok, false);
+});
+
+test("KWin 直接写入后未收到 EIS 确认，不再尝试可用的模拟粘贴", { timeout: 30000 }, async (t) => {
+  const session = await kwinWithInput(t);
+  const target = await session.capture();
+  session.set({ active: "B", desktop: "two" });
+  assert.deepEqual(await session.paste(target, "已发送"), {
+    event: "targetPasted",
+    id: 41,
+    ok: false,
+    focusRestored: true,
+    reason: "failed",
+  });
+  assert.equal(session.state().active, "B");
 });

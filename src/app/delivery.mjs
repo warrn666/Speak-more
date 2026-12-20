@@ -24,10 +24,19 @@ function featureOf({ kind = "dictate" }) {
  * @param {string} deps.recordingsDir
  * @param {{ add: Function }} deps.history
  * @param {(text: string, target?: object) => Promise<{ ok: boolean }>} deps.paste
+ * @param {() => boolean} [deps.isHelperReady]
  * @param {(text: string, locked?: boolean) => Promise<string>} deps.writeClipboard
  * @param {{ warn: Function, error: Function }} deps.log
  */
-export function createDelivery({ recordingsDir, history, paste, writeClipboard, log, now = () => new Date() }) {
+export function createDelivery({
+  recordingsDir,
+  history,
+  paste,
+  writeClipboard,
+  isHelperReady = () => true,
+  log,
+  now = () => new Date(),
+}) {
   const record = (payload, fields) => {
     checkRecording(payload);
     const feature = featureOf(payload);
@@ -56,22 +65,36 @@ export function createDelivery({ recordingsDir, history, paste, writeClipboard, 
     });
   };
 
+  const pendingCopies = new Set();
   return {
     copy: writeClipboard,
+    resumeCopies() {
+      for (const resume of pendingCopies) resume();
+    },
     /**
      * 成品回来了：先落盘，再贴。贴不进去时把文字放进剪贴板，用户不会丢字。
      * @returns {Promise<{ notice: object | string | null }>} notice 是要在悬浮条上告诉用户的话（msg，悬浮条按界面语言翻）
      */
-    async completed(payload, target) {
+    async completed(payload, pendingTarget) {
       if (typeof payload.text !== "string") throw new TypeError("text 不是字符串");
       record(payload, { status: "completed", refinedText: payload.text, error: null });
       if (payload.text === "") return { notice: msg("delivery.silent") };
+      const target = await pendingTarget;
       try {
         const result = await paste(payload.text, target);
         if (result.ok) return { notice: null };
         log.warn("paste_not_permitted", { audio_id: payload.audioId, reason: result.reason });
       } catch (error) {
         log.error("paste_failed", { audio_id: payload.audioId, error: String(error?.message ?? error) });
+      }
+      // 写回中途小帮手退出，每份成品独立等候重启，仅补复制，不重发写回。
+      if (target && !isHelperReady()) {
+        const ready = Promise.withResolvers();
+        pendingCopies.add(ready.resolve);
+        const timeout = setTimeout(ready.resolve, 3000);
+        await ready.promise;
+        clearTimeout(timeout);
+        pendingCopies.delete(ready.resolve);
       }
       return { notice: await writeClipboard(payload.text, !!target) };
     },

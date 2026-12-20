@@ -110,9 +110,9 @@ final class Windows {
             case "pasteTarget":
                 let target = targets.consume(command.fields["target"] as? String)
                 guard let target, let text = command.text, command.fields["mode"] as? String == "shortcut" else {
-                    return emit(reply("targetPasted", id, failure: "failed"))
+                    return emit(targetReply(id, pasted: false))
                 }
-                emit(reply("targetPasted", id, failure: write(text, to: target, start: start)))
+                emit(write(text, to: target, id: id, start: start))
             case "paste":
                 let ok = hasDisplay && command.fields["mode"] as? String == "shortcut" &&
                     command.text.map { paste($0, target: nil, until: start + 2) } == true
@@ -138,13 +138,14 @@ final class Windows {
         }
     }
 
-    private func write(_ text: String, to target: Window, start: TimeInterval) -> String? {
-        if target.missing { return "missing" }
+    private func write(_ text: String, to target: Window, id: Int, start: TimeInterval) -> Message {
+        if target.missing { return targetReply(id, pasted: false, missing: true) }
         guard let previous = Window.focused(), ProcessInfo.processInfo.systemUptime < start + 1 else {
-            return "failed"
+            return targetReply(id, pasted: false)
         }
         if target.matches(previous) {
-            return paste(text, target: target, until: start + 2) ? nil : (target.missing ? "missing" : "failed")
+            let pasted = paste(text, target: target, until: start + 2)
+            return targetReply(id, pasted: pasted, missing: !pasted && target.missing)
         }
 
         let minimized = attribute(target.window, kAXMinimizedAttribute) as? Bool == true
@@ -155,10 +156,10 @@ final class Windows {
         let pasted = activated && paste(text, target: target, until: start + 1.6)
         // 激活失败也可能已经切换应用，仍需确认焦点还给了之前的窗口。
         let returned = previous.matches(Window.focused()) || previous.activate(until: start + 2.6)
-        let restored = !minimized ||
-            AXUIElementSetAttributeValue(target.window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success
-        if !pasted && target.missing { return "missing" }
-        return pasted && returned && restored ? nil : "failed"
+        if minimized {
+            _ = AXUIElementSetAttributeValue(target.window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+        }
+        return targetReply(id, pasted: pasted, missing: !pasted && target.missing, focusRestored: returned)
     }
 
     private func paste(_ text: String, target: Window?, until deadline: TimeInterval) -> Bool {
@@ -179,6 +180,7 @@ final class Windows {
             Thread.sleep(forTimeInterval: 0.3)
         }
         let restored = DispatchQueue.main.sync { saved.restore() }
-        return send && restored
+        // 定向粘贴已发出，剪贴板内容变化也不能让用户重复粘贴。
+        return send && (target != nil || restored)
     }
 }

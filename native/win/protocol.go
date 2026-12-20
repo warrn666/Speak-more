@@ -109,8 +109,10 @@ func (s services) handle(c command, emit emitFunc) {
 			emit(event{"event": "targetCaptured", "id": c.ID, "target": token})
 		}
 	case "pasteTarget":
-		reason := s.target.write(c, s.copyText)
-		emit(reply("targetPasted", reason == "", reason))
+		reason, focusRestored := s.target.write(c, s.copyText)
+		result := reply("targetPasted", reason == "", reason)
+		result["focusRestored"] = focusRestored
+		emit(result)
 	case "paste":
 		ok := c.Mode == "shortcut" && c.Text != "" && s.copyText != nil && s.copyText(c.Text, true, nil)
 		emit(reply("pasted", ok, "unsupported"))
