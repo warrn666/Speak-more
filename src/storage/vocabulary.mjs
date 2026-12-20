@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LocalizedError, msg } from "../i18n/index.mjs";
@@ -5,6 +6,7 @@ import { hostPlatform, isWindows } from "../platform.mjs";
 import { fitTerms } from "../vocabulary/support.mjs";
 import {
   decodeImport,
+  dictionaryFile,
   MAX_IMPORT_BYTES,
   MAX_TERM_LENGTH,
   MAX_TERMS,
@@ -171,8 +173,9 @@ function validateDictionaries(items, file) {
 // 逐次命中时间只用于本机排序。
 function listed(items) {
   return {
-    items: items.map((book) => ({
+    items: items.map(({ backup, ...book }) => ({
       ...book,
+      canRestore: Boolean(backup),
       entries: book.entries.map(({ recentHits, addedAt, ...entry }) => entry),
     })),
   };
@@ -259,9 +262,55 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
     return standard;
   }
 
-  const indexOf = (terms, term) => terms.findIndex((existing) => termKey(existing) === termKey(term));
   /** 还能加几个。手改文件可能超过上限：那就是 0，不是负数 */
   const roomOf = (terms) => Math.max(0, MAX_TERMS - terms.length);
+
+  function target(items, id) {
+    const book = items.find((item) => item.id === id);
+    if (!book) throw new LocalizedError(msg("vocabulary.missingBook"));
+    return book;
+  }
+
+  function previewImport({ text, filename, id, name }, items = read()) {
+    if (id === undefined) {
+      name = typeof name === "string" && normalizeTerm(name);
+      if (!name || items.some((item) => termKey(item.name) === termKey(name))) {
+        throw new LocalizedError(msg("vocabulary.invalidName"));
+      }
+    }
+    const book = id === undefined ? newBook(name) : target(items, id);
+    const parsed = parseTermList(text, filename);
+    if (!parsed) throw new LocalizedError(msg("vocabulary.invalidJson"));
+    const { entries, duplicates, invalidRows, json } = parsed;
+    if (entries.length > MAX_TERMS) throw new LocalizedError(msg("vocabulary.tooMany", { max: MAX_TERMS }));
+    const previous = new Map(book.entries.map((entry) => [termKey(entry.standard), entry]));
+    let added = 0;
+    let changed = 0;
+    for (const entry of entries) {
+      const old = previous.get(termKey(entry.standard));
+      if (!old) added++;
+      else if (old.standard !== entry.standard || JSON.stringify(old.misheard) !== JSON.stringify(entry.misheard))
+        changed++;
+    }
+    const deleted = previous.size - (entries.length - added);
+    // 确认绑定文件、目标和预览时的词条，期间新增的命中不影响确认。
+    const revision = createHash("sha256")
+      .update(JSON.stringify([id, book.name, dictionaryFile(book.entries), text, json]))
+      .digest("hex");
+    const canImport = entries.length > 0 || (json && invalidRows.length === 0);
+    return {
+      entries,
+      canImport,
+      name: book.name,
+      added,
+      deleted,
+      changed,
+      duplicates,
+      invalid: invalidRows,
+      json,
+      revision,
+    };
+  }
 
   return {
     /** 词典里的词，按先后。文件坏了抛 LocalizedError，不当成空词典 */
@@ -379,49 +428,37 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
       return { removed: terms.length - kept.length, missing };
     },
 
-    /**
-     * 导入前先看看：文件里有哪些词能加，已在词典里的、文件里自己重复的、无效的各几个，词典还能放几个
-     * @param {string} text 导入的文件内容（一列的 CSV，或一行一个词）
-     */
-    preview(text) {
-      const terms = firstBook().book.entries.map(standardOf);
-      const parsed = parseTermList(text);
-      const fresh = parsed.terms.filter((term) => indexOf(terms, term) === -1);
-      return {
-        terms: fresh,
-        existing: parsed.terms.length - fresh.length,
-        duplicates: parsed.duplicates,
-        invalid: parsed.invalid,
-        room: roomOf(terms),
-      };
+    exportBook(id) {
+      return dictionaryFile(target(read(), id).entries);
     },
 
-    /**
-     * 导入预览过的词，按给的先后加在最前面。这期间又有了的跳过；放不下就整批不导，说清还能加几个
-     * @param {readonly string[]} list
-     * @returns {number} 加了几个
-     */
-    importTerms(list) {
-      const { items, book } = firstBook();
-      const terms = book.entries.map(standardOf);
-      const seen = new Set(terms.map(termKey));
-      const fresh = [];
-      for (const raw of list) {
-        const term = checked(raw);
-        if (seen.has(termKey(term))) continue;
-        seen.add(termKey(term));
-        fresh.push(term);
-      }
-      if (fresh.length > roomOf(terms)) {
-        throw new LocalizedError(
-          msg("vocabulary.tooMany", { max: MAX_TERMS, room: roomOf(terms), count: fresh.length }),
-        );
-      }
-      if (fresh.length > 0) {
-        book.entries.unshift(...fresh.map((standard) => ({ standard, misheard: [], addedAt: Date.now() })));
-        write(items);
-      }
-      return fresh.length;
+    previewImport,
+    importBook(input, revision) {
+      const items = read();
+      const preview = previewImport(input, items);
+      if (!preview.canImport) throw new LocalizedError(msg("vocabulary.noEntries"));
+      if (revision !== preview.revision) throw new LocalizedError(msg("vocabulary.previewAgain"));
+      const book = input.id === undefined ? newBook(preview.name) : target(items, input.id);
+      // 旧词条与新词条用同一次原子替换落盘，备份沿用词典文件的权限。
+      if (input.id === undefined) items.push(book);
+      else book.backup = book.entries;
+      const existing = new Map(book.entries.map((entry) => [entry.standard, entry]));
+      const now = Date.now();
+      book.entries = preview.entries.map((entry) => ({
+        ...(existing.get(entry.standard) ?? { addedAt: now }),
+        ...entry,
+      }));
+      write(items);
+      return book.id;
+    },
+    restoreBook(id) {
+      const items = read();
+      const book = target(items, id);
+      if (!book.backup) throw new LocalizedError(msg("vocabulary.noBackup"));
+      book.entries = book.backup;
+      delete book.backup;
+      validateDictionaries(items, file);
+      write(items);
     },
   };
 }
@@ -449,7 +486,14 @@ export async function readImportFile(path) {
       cause: error,
     });
   }
-  const text = decodeImport(Buffer.concat(chunks));
+  return decodeImportFile(Buffer.concat(chunks), path);
+}
+
+export function decodeImportFile(bytes, path) {
+  if (bytes.length > MAX_IMPORT_BYTES) {
+    throw new LocalizedError(msg("vocabulary.fileTooLarge", { max: MAX_IMPORT_BYTES / 1024 / 1024 }));
+  }
+  const text = decodeImport(bytes);
   if (text === null) throw new LocalizedError(msg("vocabulary.notText", { file: path }));
   return text;
 }

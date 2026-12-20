@@ -441,6 +441,43 @@ export default {
 
   vocabulary: {
     entryCount: { one: "{count} entry", other: "{count} entries" },
+    missingBook: "Dictionary not found",
+    invalidJson: "Invalid dictionary JSON format or version",
+    transfer: {
+      open: "Import",
+      title: "Import dictionary",
+      export: "Export JSON",
+      restore: "Restore backup",
+      restoreHint: "Replace all entries and hits with the last pre-import backup",
+      restored: "Dictionary restored",
+      imported: "Dictionary imported",
+      csv: "CSV template",
+      json: "JSON template",
+      copy: "Copy instructions for AI",
+      copied: "Instructions copied",
+      copyError: "Allow clipboard access to copy the instructions",
+      target: "Destination",
+      create: "New dictionary",
+      name: "Dictionary name",
+      choose: "Choose file",
+      cancel: "Cancel",
+      preview: "Preview",
+      replace: "Replace",
+      confirm: "Create",
+      backup: "Local backup before replacement · Unchanged spellings keep their hits",
+      added: "Added",
+      deleted: "Deleted",
+      changed: "Changed",
+      duplicates: "Duplicates",
+      invalid: "Invalid",
+      lines: "Skip lines",
+      indices: "Skip entry numbers",
+      failed: "Cannot read file",
+      required: "Choose a file first",
+      csvHeader: "Standard spelling,Misheard 1,Misheard 2",
+      instructions:
+        'Find proper names, product names and technical terms in this project’s source code and documentation that are easy to mishear during dictation. Deduplicate them using the project’s standard spelling, preserving case and punctuation. Output only JSON for one SpeakMore dictionary with format "speakmore-dictionary" and version 1. Each item in entries has a standard spelling in standard and an array of commonly misheard strings in misheard. Use an empty array when unsure. Include at most 5000 entries and 50 characters per spelling. Omit hit data, secrets and personal information. Example',
+    },
     relevance: {
       byAdded: "By date added",
       byHits: "By hits",
@@ -462,7 +499,11 @@ export default {
     },
     duplicate: "“{term}” is already in the dictionary",
     full: "The dictionary is full ({max} words)",
-    tooMany: "The dictionary holds {max} words; {room} more can be added, this adds {count}",
+    tooMany: "A dictionary holds up to {max} entries",
+    invalidName: "Enter a unique dictionary name",
+    previewAgain: "File or dictionary changed. Preview again",
+    noEntries: "No valid entries",
+    noBackup: "No backup available",
     notFound: "“{term}” isn't in the dictionary",
     fileTooLarge: "The file is too large; the limit is {max} MB",
     unreadable: "Couldn't read the dictionary file {file}: {reason}",
@@ -519,7 +560,10 @@ export default {
   speakmore dict [--json]       The dictionary: names, products and terms you say often, spelled as written. Stored on this device only
   speakmore dict add|remove <word>…
                                 Add or delete words, several at once (quote words with spaces)
-  speakmore dict import <file>  Import a one-column CSV or a one-word-per-line text file; existing words are skipped
+  speakmore dict export [<file>] [--book <name>]
+                                Export one dictionary as JSON (default: first dictionary, stdout)
+  speakmore dict import <file> [--book <name> | --new <name>] [--yes]
+                                Preview JSON, CSV or text and replace the first or named dictionary, or create a new one. --yes skips confirmation
   speakmore usage [--json]      Usage, tokens and model response times
   speakmore transcriber [<model>]
                                 List or switch transcription models
@@ -809,7 +853,8 @@ speakmore usage    usage    speakmore stop    stop it
 speakmore help     all commands`,
     },
     dict: {
-      usage: "Usage: speakmore dict [--json] | speakmore dict add|remove <word>… | speakmore dict import <file>",
+      usage:
+        "Usage: speakmore dict [--json] | speakmore dict add|remove <word>… | speakmore dict export [<file>] [--book <name>] | speakmore dict import <file> [--book <name> | --new <name>] [--yes]",
       empty: "The dictionary is empty. Add words: speakmore dict add <word>…",
       header: {
         one: "{count} word in the dictionary ({file}, stored on this device only):",
@@ -818,11 +863,16 @@ speakmore help     all commands`,
       added: "Added: {term}",
       notAdded: "Didn't add {term}: {reason}",
       removed: { one: "Deleted {count} word.", other: "Deleted {count} words." },
-      imported: {
-        one: "Imported {count} word ({existing} already in the dictionary, {duplicates} repeated in the file, {invalid} invalid).",
-        other:
-          "Imported {count} words ({existing} already in the dictionary, {duplicates} repeated in the file, {invalid} invalid).",
-      },
+      exported: "Exported to {file}",
+      overwrite: "Replace “{name}” · Automatically backed up on this device before import",
+      create: "Create “{name}”",
+      preview: "Added {added} · Deleted {deleted} · Changed {changed} · Duplicates {duplicates} · Invalid {invalid}",
+      lines: "Invalid lines {numbers}",
+      indices: "Invalid entry numbers {numbers}",
+      needsConfirm: "Non-interactive import requires --yes",
+      confirm: "Confirm import? [y/N] ",
+      cancelled: "Import cancelled",
+      imported: "Imported “{name}”",
     },
     history: {
       empty: "No dictations yet. Run {command} to start, then press the hotkey and say something.",

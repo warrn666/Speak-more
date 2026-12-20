@@ -15,6 +15,7 @@ import { dictate } from "../server/tasks/dictate/index.mjs";
 import { styleDraft } from "../server/tasks/dictate/styles.mjs";
 import { recordingExpiresAt } from "../storage/history.mjs";
 import { readVocabularySort, saveVocabularySort } from "../storage/settings.mjs";
+import { decodeImportFile } from "../storage/vocabulary.mjs";
 import { usageReport } from "../usage/report.mjs";
 import { fitPromptTerms } from "../vocabulary/support.mjs";
 
@@ -203,7 +204,18 @@ export function createSettingsApi({
           saveVocabularySort(settingsFile, body.vocabulary.sort);
           return { sort: body.vocabulary.sort };
         }
-        if (body.vocabulary.action !== "list") {
+        const { action, id, name, filename, file, revision } = body.vocabulary;
+        if (action === "export") return vocabulary.exportBook(id);
+        if (action === "previewImport" || action === "import") {
+          const text = decodeImportFile(Buffer.from(file, "base64"), filename);
+          const input = { id, name, filename, text };
+          if (action === "previewImport") {
+            const { entries, ...preview } = vocabulary.previewImport(input);
+            return { ...preview, count: entries.length };
+          }
+          vocabulary.importBook(input, revision);
+        } else if (action === "restore") vocabulary.restoreBook(id);
+        else if (action !== "list") {
           const result = vocabulary.change(body.vocabulary);
           if (body.vocabulary.action === "delete") scenes.reconcile(result.items);
         }

@@ -427,6 +427,43 @@ export default {
 
   vocabulary: {
     entryCount: { other: "{count} 个词条" },
+    missingBook: "找不到该专有词典",
+    invalidJson: "专有词典 JSON 格式或版本不正确",
+    transfer: {
+      open: "导入",
+      title: "导入专有词典",
+      export: "导出 JSON",
+      restore: "恢复备份",
+      restoreHint: "恢复上次导入前的全部词条和命中数据",
+      restored: "已恢复导入前的专有词典",
+      imported: "已导入专有词典",
+      csv: "CSV 模板",
+      json: "JSON 模板",
+      copy: "复制给 AI 的说明",
+      copied: "已复制说明",
+      copyError: "复制失败，请允许访问剪贴板",
+      target: "导入到",
+      create: "新建词典",
+      name: "词典名称",
+      choose: "选择文件",
+      cancel: "取消",
+      preview: "预览",
+      replace: "确认覆盖",
+      confirm: "确认新建",
+      backup: "本机自动备份 · 标准写法未变时保留命中数据",
+      added: "新增",
+      deleted: "删除",
+      changed: "改动",
+      duplicates: "重复",
+      invalid: "无效",
+      lines: "跳过无效行",
+      indices: "跳过无效词条",
+      failed: "无法读取文件",
+      required: "请先选择文件",
+      csvHeader: "标准写法,常被听成 1,常被听成 2",
+      instructions:
+        '请从当前项目的源码和文档中找出听写时容易听错的专有名词、产品名和术语，按项目中的标准写法去重，保留大小写和标点。只输出一本 SpeakMore 专有词典的 JSON，格式标识 format 为 "speakmore-dictionary"，版本号 version 为 1。entries 中每个词条的 standard 是标准写法，misheard 是常被听成的写法组成的字符串数组，没有把握时用空数组。最多 5000 个词条，每种写法最多 50 个字符。不要包含命中数据、密钥或个人信息。示例如下',
+    },
     relevance: {
       byAdded: "按添加时间",
       byHits: "按命中次数",
@@ -448,7 +485,11 @@ export default {
     },
     duplicate: "“{term}”已在词典中",
     full: "词典最多 {max} 个词，已满",
-    tooMany: "词典最多 {max} 个词，还能添加 {room} 个，这次要添加 {count} 个",
+    tooMany: "专有词典最多 {max} 个词条",
+    invalidName: "词典名称为空或与已有词典重名",
+    previewAgain: "文件或词典已变动，请重新预览",
+    noEntries: "文件中没有有效词条",
+    noBackup: "没有可恢复的备份",
     notFound: "词典中没有“{term}”",
     fileTooLarge: "文件过大，最大 {max} MB",
     unreadable: "读不出词典文件 {file}：{reason}",
@@ -498,7 +539,10 @@ export default {
   speakmore dict [--json]       看词典：常说的人名、产品名和术语，识别时按这里的写法。只存在本机
   speakmore dict add|remove <词>…
                                 加词、删词，几个词一次给（有空格的词加引号）
-  speakmore dict import <文件>   从一列的 CSV 或一行一个词的文本导入，已有的跳过
+  speakmore dict export [<文件>] [--book <名称>]
+                                导出一本专有词典为 JSON，默认第一本，省略文件则输出到终端
+  speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes]
+                                预览 JSON、CSV 或每行一词的文本，确认后覆盖第一本或指定词典，也可新建。--yes 跳过确认
   speakmore usage [--json]      用量、token 和模型等待时间
   speakmore transcriber [<模型>]
                                 查看或切换转写模型
@@ -767,13 +811,23 @@ speakmore usage    查看用量    speakmore stop    停掉
 speakmore help     全部命令`,
     },
     dict: {
-      usage: "用法：speakmore dict [--json] | speakmore dict add|remove <词>… | speakmore dict import <文件>",
+      usage:
+        "用法：speakmore dict [--json] | speakmore dict add|remove <词>… | speakmore dict export [<文件>] [--book <名称>] | speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes]",
       empty: "词典是空的。加词：speakmore dict add <词>…",
       header: "词典里有 {count} 个词（{file}，只存在本机）：",
       added: "已添加：{term}",
       notAdded: "没加上 {term}：{reason}",
       removed: "已删除 {count} 个词。",
-      imported: "已导入 {count} 个词（已在词典中 {existing} 个，文件内重复 {duplicates} 个，无效 {invalid} 个）。",
+      exported: "已导出到 {file}",
+      overwrite: "覆盖「{name}」 · 导入前自动在本机备份",
+      create: "新建「{name}」",
+      preview: "新增 {added} · 删除 {deleted} · 改动 {changed} · 重复 {duplicates} · 无效 {invalid}",
+      lines: "无效行号 {numbers}",
+      indices: "无效词条序号 {numbers}",
+      needsConfirm: "非交互导入需要 --yes",
+      confirm: "确认导入？[y/N] ",
+      cancelled: "已取消导入",
+      imported: "已导入「{name}」",
     },
     history: {
       empty: "还没有听写内容。运行 {command} 启动之后，按一下热键说句话试试。",
