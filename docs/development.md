@@ -84,7 +84,19 @@ macOS 的配置和数据在 `~/Library/Application Support/SpeakMore/`，日志�
 
 macOS 用 `hdiutil` 生成磁盘映像，冒烟脚本挂载后复制到 `~/Applications/SpeakMore.app`，同名应用已存在时退出。Windows 需在默认位置安装 Inno Setup 6，脚本用 `ISCC.exe` 构建当前用户安装程序。冒烟脚本检查开始菜单快捷方式，并在最后卸载和核对清理结果。两者都用随包 CLI 检查版本、启动、`status --json` 和停止。
 
-CI 在 Apple Silicon 和 Windows x64 上跑测试。手动触发或推送 `v*` 标签时才打包并上传 `macos-universal` 和 `windows-x64`。推送标签且三个平台任务通过后，发布任务将两个安装包附到 GitHub 预发布版。两个包均未签名，macOS 未公证。CI 不验证真实桌面的授权、录音和写回，见 [ADR 0003](adr/0003-macos-windows-beta-in-patch-release.md)。
+## 发布
+
+发版前可在 GitHub Actions 的 **CI → Run workflow** 选择待验证的分支，手动触发 `workflow_dispatch`。检查三个平台的安装冒烟和以下 artifact。手动触发不会创建 Release。
+
+| Artifact | 内容 |
+| --- | --- |
+| `fedora-x86_64` | `speakmore`、`speakmore-local-asr`、`speakmore-follow-mode` 三个 RPM |
+| `macos-universal` | Apple Silicon 和 Intel 通用的 `.dmg` |
+| `windows-x64` | x64 安装程序 `.exe` |
+
+Fedora 44 任务在一次性容器内运行，基础镜像不含 Podman。`scripts/dev/rpm-smoke.sh --in-container` 直接用 dnf 安装主包，检查文件路径和数据清除，确认可选子包没有随主包安装，并用系统 Node 核对命令行版本和 RPM 版本。此选项会修改当前系统，本地请用上面的 Podman 方式。
+
+推送与 `package.json` 版本一致的 `vX.Y.Z` 标签即可发布。CI 去掉标签的 `v` 作为 RPM 版本，版本不一致时停止构建。三个平台的任务都通过后，CI 将全部安装包附到同一个 GitHub 正式版 **SpeakMore vX.Y.Z**。macOS 和 Windows 安装包仍为未签名的测试版，macOS 未公证。CI 不验证真实桌面的授权、录音和写回，见 [ADR 0003](adr/0003-macos-windows-beta-in-patch-release.md)。
 
 ## 目录
 

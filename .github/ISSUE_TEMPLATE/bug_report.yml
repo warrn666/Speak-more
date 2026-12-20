@@ -31,7 +31,7 @@ body:
       label: 安装方式 / Installation
       description: 从源码运行请选择「源码」。Choose 源码 for a source checkout.
       options:
-        - COPR
+        - RPM（GitHub Releases）
         - dmg
         - exe
         - 源码

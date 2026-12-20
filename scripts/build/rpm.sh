@@ -3,7 +3,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 umask 022
 name=$(node -p 'require("./package.json").name')
-version=$(node -p 'require("./package.json").version')
+manifest_version=$(node -p 'require("./package.json").version')
+version=${RPM_VERSION-$manifest_version}
+# 命令行和其他平台的安装包都从 package.json 读取版本。
+if [[ $version != "$manifest_version" ]]; then
+    echo "RPM 版本 $version 与 package.json 版本 $manifest_version 不一致。" >&2
+    exit 1
+fi
 # 同一应用版本用更高的 RPM Release 验收 dnf 升级。
 release=${RPM_RELEASE:-1}
 if [[ ! $release =~ ^[1-9][0-9]*$ ]]; then
