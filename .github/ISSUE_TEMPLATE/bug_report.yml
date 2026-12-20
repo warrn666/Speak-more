@@ -1,0 +1,67 @@
+name: 报告问题 / Bug report
+description: 报告 SpeakMore 的安装、启动或听写问题。Report an installation, startup or dictation problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        此报告公开可见。请用测试样文复现，删除日志和截图中的密钥、令牌、设置链接和私人听写内容。
+        This report is public. Use sample text and remove keys, tokens, settings links and private dictations from logs and screenshots.
+  - type: input
+    id: system
+    attributes:
+      label: 系统和版本 / OS and version
+      placeholder: Fedora 44 KDE Plasma 6.x, macOS 14.7, Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: chip
+    attributes:
+      label: 芯片 / Chip
+      description: Mac 选 Apple Silicon 或 Intel，Fedora 和 Windows 选 x64。On Mac choose Apple Silicon or Intel. On Fedora and Windows choose x64.
+      options:
+        - Apple Silicon
+        - Intel
+        - x64
+        - 其他或不确定 / Other or unknown
+    validations:
+      required: true
+  - type: dropdown
+    id: installation
+    attributes:
+      label: 安装方式 / Installation
+      description: 从源码运行请选择「源码」。Choose 源码 for a source checkout.
+      options:
+        - COPR
+        - dmg
+        - exe
+        - 源码
+        - 其他 / Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SpeakMore 版本 / SpeakMore version
+      description: 填写 `speakmore --version` 的输出、安装包文件名或构建提交。Include the version, installer filename or commit.
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: speakmore status --json
+      description: |
+        粘贴前请删除密钥等敏感信息。命令路径见 [README](https://github.com/warrn666/Speak-more#命令行)。无法运行时请写明报错。
+        Remove API keys and private information first. See the [CLI paths](https://github.com/warrn666/Speak-more/blob/main/README.en.md#command-line). If the command fails, include the error.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤、预期和实际结果 / Steps, expected and actual results
+      placeholder: |
+        1. 从什么状态开始？ / Starting state
+        2. 做了哪些操作？ / Actions
+        3. 预期和实际发生了什么？ / Expected and actual results
+    validations:
+      required: true

@@ -1,15 +1,17 @@
 {
   "name": "speakmore",
   "productName": "SpeakMore",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
-  "description": "Fedora KDE 上的语音输入，按热键听写，将转写并润色后的文字贴进当前输入框。",
+  "description": "按热键听写，将转写和润色后的成品写回开始听写时的窗口。支持 Fedora KDE、macOS（测试版）和 Windows（测试版）。",
   "license": "MIT",
   "keywords": [
     "dictation",
     "voice-input",
     "speech-to-text",
     "linux",
+    "macos",
+    "windows",
     "openai"
   ],
   "homepage": "https://github.com/warrn666/Speak-more",

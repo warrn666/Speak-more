@@ -25,7 +25,7 @@ const macOnly = { skip: WINDOWS && "fn、⌘ 只有 Mac 有" };
 
 const READY = {
   pid: 4321,
-  version: "0.1.0",
+  version: "0.1.1",
   starting: false,
   hotkeyLabel: "Meta+H",
   provider: "deepseek",
@@ -179,7 +179,7 @@ function harness({
     env,
     interactive,
     color: false,
-    version: "0.1.0",
+    version: "0.1.1",
     // 原来的断言都是中文的：这些测试按中文跑，英文的另有几条
     t: createTranslator(locale),
     paths,
@@ -273,7 +273,7 @@ test("不带参数：没在运行就启动，然后给出状态面板", async ()
   assert.equal(await speakmore(), 0);
   assert.deepEqual(daemon.calls, ["start", "recheck"]);
   assert.match(output.out, /正在启动/);
-  assert.match(output.out, /SpeakMore 0\.1\.0 · 运行中/);
+  assert.match(output.out, /SpeakMore 0\.1\.1 · 运行中/);
   assert.match(output.out, /按一下Meta\+H开始说话/);
 });
 
@@ -782,7 +782,7 @@ test("英文：帮助、面板、用错了时的说法都是英文的", async ()
   assert.match(output.out, /latest 20 by default/);
 
   assert.equal(await speakmore("status"), 0);
-  assert.match(output.out, /SpeakMore 0\.1\.0 · running/);
+  assert.match(output.out, /SpeakMore 0\.1\.1 · running/);
   assert.match(output.out, /press Meta\+H to start talking/);
   assert.match(output.out, /Recording +✓ pcm/);
   assert.doesNotMatch(output.out, /Input Monitoring|Accessibility|iTerm/);
@@ -1090,7 +1090,7 @@ test("help 和 --help 列出全部命令；--version 给版本号", async () => 
   }
   const { speakmore, output } = harness();
   assert.equal(await speakmore("--version"), 0);
-  assert.equal(output.out.trim(), "0.1.0");
+  assert.equal(output.out.trim(), "0.1.1");
 });
 
 test("不认识的命令和不认识的选项：说一声并指向 help，以 2 退出", async () => {

@@ -1,10 +1,10 @@
 # 原生小帮手协议 v1
 
-[ADR 0001](adr/0001-node-daemon-with-native-helpers.md) 规定每个平台一个小帮手。Node 管听写、模型、投递顺序和菜单数据。小帮手负责平台操作和绘制。本文描述共用的消息和音频格式，当前实现为 Linux 小帮手。
+[ADR 0001](adr/0001-node-daemon-with-native-helpers.md) 规定每个平台一个小帮手。Node 管听写、模型、投递顺序和菜单数据。小帮手负责平台操作和绘制。Linux（C++ / Qt 6）、macOS（Swift）和 Windows（Go）共用以下消息和音频格式。
 
 ## 进程和通道
 
-运行 `node src/app/main.mjs` 启动前台常驻进程。默认小帮手是仓库的 `build/key-helper`，可用环境变量 `SPEAKMORE_HELPER` 指定可执行文件的绝对路径。以 `.mjs` 结尾时由同一份 Node 运行。
+运行 `node src/app/main.mjs` 启动前台常驻进程。Linux 和 macOS 默认启动 `build/key-helper`（macOS 是指向 `SpeakMoreHelper.app` 内可执行文件的符号链接），Windows 启动 `build/key-helper.exe`。可用环境变量 `SPEAKMORE_HELPER` 指定可执行文件的绝对路径。以 `.mjs` 结尾时由同一份 Node 运行。
 
 | 小帮手端 | 数据和方向 |
 | --- | --- |
@@ -19,9 +19,27 @@
 
 ## 能力报告
 
+三个平台都报告八项基础能力。`capabilities.targetWindow` 是 v1 可选扩展，三个平台均实现。只有 Linux 报告顶层 `followMode`。下面是 Linux 示例。
+
 ```json
 {"event":"ready","version":1,"capabilities":{"hotkeys":{"available":true,"level":"global"},"paste":{"available":true,"level":"direct"},"selection":{"available":true,"level":"direct"},"recording":{"available":true,"level":"pcm"},"bar":{"available":true,"level":"overlay"},"tray":{"available":true,"level":"menu"},"secrets":{"available":true,"level":"keychain"},"notifications":{"available":true,"level":"system"},"targetWindow":{"available":true,"level":"kwin"}},"followMode":{"available":true}}
 ```
+
+下表对照 macOS 和 Windows 的 `level` 和常见降级原因。不可用时 `available` 为 `false`、`level` 为 `none`。`reason` 可以是原因码，也可以是可直接显示的权限提示。部分功能降级后仍可用，例如贴字降为 `clipboard` 时只能复制。
+
+| 能力 | macOS | Windows |
+| --- | --- | --- |
+| `hotkeys` | `global`，需要辅助功能权限，监听失败时提示检查输入监控 | `global`，低级键盘钩子不可用时报 `unavailable` |
+| `paste` | `shortcut`（⌘V），缺辅助功能或无法发送按键时降为 `clipboard` | `shortcut`（Ctrl+V），无法模拟按键时降为 `clipboard`，无法打开剪贴板报 `no_clipboard` |
+| `selection` | `direct`，经辅助功能（AX）读取选区，未授权时不可用 | `direct`，经 UI Automation 读取选区，接口不可用报 `no_uia` |
+| `recording` | `pcm`，缺权限或设备时给出文字提示，缺音频通道报 `no_pcm_channel` | `pcm`，失败时报 `no_microphone`、`no_winmm` 或 `no_pcm_pipe` |
+| `bar` | `overlay`，无桌面报 `no_display` | `overlay`，无桌面或创建失败报 `no_display` 或 `no_overlay` |
+| `tray` | `menu`，无菜单栏图标报 `no_system_tray` | `menu`，无托盘图标报 `no_system_tray` |
+| `secrets` | `keychain`，钥匙串不可用报 `no_keychain`、`locked` 或 `permission_denied` | `keychain`，凭据管理器不可用报 `no_credential_manager` |
+| `notifications` | `system`，首次发送时请求授权，拒绝后提示去系统设置放行 | `system`，托盘通知不可用报 `no_notification_service` |
+| `targetWindow` | `ax`，依赖辅助功能和模拟粘贴 | `win32`，缺少窗口操作或模拟按键支持时报 `unsupported` |
+
+无交互桌面时，依赖桌面的能力会分别报告不可用。macOS 和 Windows 取选区都只用 `direct`，没有 Linux 的 `primary` 降级。取不到文字时 `via` 为 `null`，`reason` 为 `none` 或 `unavailable`。
 
 每项必有布尔值 `available` 和字符串 `level`。不可用时仍要列出，例如 `{"available":false,"level":"none","reason":"no_pipewire"}`。下表列出 Linux 启动时的能力和不可用原因。具体命令的失败原因见各节。
 
@@ -35,11 +53,13 @@
 | tray 托盘 | `menu` | `no_tray_host`、`no_system_tray` |
 | secrets 密钥存储 | `keychain` | `no_secret_service`，服务、默认集合或会话不可用。默认集合解锁失败报 `locked` |
 | notifications 系统通知 | `system` | `no_notification_service`，无法取得通知服务能力 |
-| targetWindow 锁定窗口（v1 可选扩展） | `kwin`，其他平台自行报告实现方式 | `no_kwin`，没有 KWin 或无法执行脚本。其他平台可报 `unsupported` |
+| targetWindow 锁定窗口（v1 可选扩展） | `kwin` | `no_kwin`，没有 KWin 或无法执行脚本 |
 
 Linux 小帮手仅在 Wayland 合成器提供 layer-shell 且界面加载成功时报告 `bar.available: true`、`level: "overlay"`。每次出现交给合成器选屏，已显示时更新状态不换屏。layer-shell 没有查询键盘焦点屏策略的接口。以 KWin 的 `kde_output_order_v1` 为识别线索，未检测到时另报 `reason: "active_screen_unconfirmed"`，仍不指定输出。无 Wayland、无 layer-shell 或界面加载失败时分别报 `no_wayland`、`no_layer_shell`、`qml_unavailable`，等级均为 `none`，不影响其他能力。
 
 ## 热键和悬浮条
+
+macOS 和 Windows 接受相同的 `bind` 动作，忽略门户建议键。单按右 Option（macOS）或右 Alt（Windows）听写，松开时成对发送 `binding`，保留按下的时间戳。加空格触发纠正。macOS 在开麦和录音时还绑定 Esc 取消。两者都不需要跟手模式，`configureShortcuts` 返回 `configured`、`ok:false`、`reason:"unsupported"`。
 
 Linux 小帮手在已注册应用 ID 的总线上创建 GlobalShortcuts 会话。`ready` 的 `capabilities.hotkeys` 先报告会话能否使用。可用时 Node 发一次 `bind` 整表，`description` 是显示名称，`preferred_trigger` 是 [XDG 格式](https://specifications.freedesktop.org/shortcuts/latest/)的建议键。KDE 的 Meta 写成 LOGO。取消听写和切换场景不建议按键，KDE 上不注册、不拦截 Esc。
 
@@ -55,7 +75,7 @@ Linux 小帮手在已注册应用 ID 的总线上创建 GlobalShortcuts 会话�
 {"event":"binding","source":"portal","action":"switchScene","down":false}
 ```
 
-每次启动先 ListShortcuts。列表为空且没有弹框记录时调用 BindShortcuts。确认或取消后在 XDG 数据目录下创建空文件 `speakmore/shortcuts-prompted`，再查一次列表。`bound.bindings` 将动作 id 映射到系统的 `trigger_description`，缺失或未绑定用空串。ShortcutsChanged 也发整表。`rejected` 列出无法注册的 id，已知 portal 版本但会话失效时带 `reason: "unavailable"`。未取得版本时只回 `event` 和 `rejected`。Node 收到绑定表后用听写键名更新 `label`。听写键为空且没有其他失败原因时，Node 将等级改为 `none`、原因设为 `unbound`。按下 `correct` 请求选区，松开不触发。
+Linux 每次启动先 ListShortcuts。列表为空且没有弹框记录时调用 BindShortcuts。确认或取消后在 XDG 数据目录下创建空文件 `speakmore/shortcuts-prompted`，再查一次列表。`bound.bindings` 将动作 id 映射到系统的 `trigger_description`，缺失或未绑定用空串。ShortcutsChanged 也发整表。`rejected` 列出无法注册的 id，已知 portal 版本但会话失效时带 `reason: "unavailable"`。未取得版本时只回 `event` 和 `rejected`。Node 收到绑定表后用听写键名更新 `label`。听写键为空且没有其他失败原因时，Node 将等级改为 `none`、原因设为 `unbound`。按下 `correct` 请求选区，松开不触发。
 
 Activated、Deactivated 分别报按下和松开，`timestamp` 是 portal 的毫秒时间戳，基准未指定。第一次按下开始，第二次按下结束。首次按下到松开满 2000 毫秒时在松开那一刻作废。无时间戳时用 Node 单调时钟。缺少松开不会自动取消。设置 `SPEAKMORE_PORTAL_HOLD_CANCEL=0` 后重启即可禁用长按作废。
 
@@ -139,8 +159,10 @@ Linux 上开麦时只能点 ✕，录音时可点 ✕ 和 ✓。只在录音时�
 
 用户点击后按项请求一次。Node 按 id 用回执里的单项能力更新启动报告，授权失败也回当前等级和原因。事件名只表示请求结束。
 
-- `paste` 复用启动时的 RemoteDesktop 流程。SelectDevices 只请求键盘（`types=1`、`persist_mode=2`），读取 XDG 数据目录下的 `speakmore/remote-desktop.token` 作为 `restore_token`，用 Start 返回的新令牌替换旧值（仅所有者读写）。令牌不传给 Node 或网页。Start 等待用户最多 120 秒，Node 等整次请求最多 155 秒。已有 `direct` 或 `shortcut` 时不重复弹框。未能建立可用的输入通道时仍为 `clipboard` 或 `none`。请求期间不发送按键，不操作剪贴板。
-- `recording` 复查 PipeWire 录音流，不可用时重新建流。Linux 以流可用（`pcm`）表示能访问录音设备，没有单独的麦克风授权弹框。检查不激活录音，不传 PCM。
+- macOS 的 `paste` 请求辅助功能授权，最多等 120 秒。新获授权时可再发一次 `ready`，同时刷新热键、贴字、取选区和锁定窗口。`recording` 请求麦克风权限，系统弹框超过 2.5 秒时先回当前状态，授权后可再次请求。
+- Windows 的 `paste` 和 `recording` 分别复查剪贴板与按键支持、WinMM 录音设备与 PCM 管道。麦克风权限由用户在系统设置中调整。
+- Linux 的 `paste` 复用启动时的 RemoteDesktop 流程。SelectDevices 只请求键盘（`types=1`、`persist_mode=2`），读取 XDG 数据目录下的 `speakmore/remote-desktop.token` 作为 `restore_token`，用 Start 返回的新令牌替换旧值（仅所有者读写）。令牌不传给 Node 或网页。Start 等待用户最多 120 秒，Node 等整次请求最多 155 秒。已有 `direct` 或 `shortcut` 时不重复弹框。未能建立可用的输入通道时仍为 `clipboard` 或 `none`。请求期间不发送按键，不操作剪贴板。
+- Linux 的 `recording` 复查 PipeWire 录音流，不可用时重新建流。Linux 以流可用（`pcm`）表示能访问录音设备，没有单独的麦克风授权弹框。检查不激活录音，不传 PCM。
 
 ## 录音和 PCM
 
@@ -188,6 +210,8 @@ Node 在 `record` 前发出请求，无需等待回执才发送录音命令。�
 ```
 
 每个请求只返回三种回执之一。窗口已关闭报 `missing`，无效令牌、焦点无法确认、输入或恢复失败报 `failed`。两条命令各等 3 秒。任何写回失败或超时都只复制并通知，不向当前窗口重发 `paste`。写回途中小帮手退出，Node 最多等 3 秒让新进程就绪后补复制。仅支持复制时照旧走 `clipboard`。复制也失败时提示从最近听写取回。
+
+macOS 和 Windows 的 `pasteTarget` 只接受 `mode:"shortcut"`。前者用进程 ID 和 AX 窗口对象核对目标，后者用窗口句柄、进程 ID 和线程 ID 核对。两者都会确认前台窗口后再模拟粘贴，切过窗口时再恢复先前的焦点。模拟粘贴成功不保证目标应用已接收文字。
 
 Linux 小帮手通过会话总线加载临时 KWin 脚本，以窗口内部 ID 区分窗口。脚本不含听写文字。焦点未变时不切窗，沿用 `direct` 明确未写入才试 `shortcut` 的顺序。焦点变化时先记下当前窗口和桌面，按需切桌面、还原最小化的目标并核对激活结果，再按指定 `mode` 通过 libei 写入。模拟粘贴在发送按键前再次核对焦点。等待 EIS 往返确认后切回，并恢复原有最小化状态。成功表示输入通道已处理请求且切回得到确认，无法回读应用内的文字。
 
@@ -268,7 +292,7 @@ Linux 启动时检查 StatusNotifierWatcher 是否有宿主。没有宿主报 `n
 {"event":"secret","id":8,"ok":true}
 ```
 
-provider 是模型提供方 id。读取未保存的密钥返回 ok 为 true、value 为 null。删除不存在的密钥也算成功。钥匙串不可用或用户拒绝时回 `{"event":"secret","id":9,"ok":false,"reason":"unavailable"}`。不能打印消息内容。小帮手将 key 存入系统钥匙串。Node 不把密钥写入文件，也不另存密文。能力报告里 `secrets.available` 为 false 时直接拒绝保存，保存失败时不启用新 key。
+provider 是模型提供方 id。读取未保存的密钥返回 ok 为 true、value 为 null。删除不存在的密钥也算成功。钥匙串不可用或用户拒绝时回 `{"event":"secret","id":9,"ok":false,"reason":"unavailable"}`。不能打印消息内容。小帮手将 key 存入 Linux Secret Service、macOS 钥匙串或 Windows 凭据管理器。Node 不把密钥写入文件，也不另存密文。能力报告里 `secrets.available` 为 false 时直接拒绝保存，保存失败时不启用新 key。
 
 内置模型提供方各用一把 key，同一家的转写和润色共用。转写自建服务和润色自建服务各有独立的地址和 key。**主进程优先使用非空环境变量中的 key**。环境变量未设置或去掉首尾空白后为空时，才向小帮手读取钥匙串里的 key。保存或删除钥匙串条目不改变环境变量。主进程在小帮手就绪后只为当前组合取 key，切换或检查模型时按需查询目标模型提供方。查询状态不遍历读取钥匙串，`status.keys` 只报告环境变量和已知的存储状态。
 
@@ -293,7 +317,7 @@ provider 是模型提供方 id。读取未保存的密钥返回 ok 为 true、va
 
 `node bin/speakmore.mjs purge` 通过控制通道发出 `purge-keys`。主进程未运行时，命令行按相同路径启动临时小帮手，等待 v1 能力报告。密钥存储可用时，两种路径都会向小帮手发送 `secretDelete`，逐一删除上表所有条目和拆分前的 `custom` 条目。全部成功才算清除成功。
 
-命令行关闭临时小帮手的标准输入并等待退出，或请求运行中的主进程停机。停机失败时保留文件并报错。小帮手启动失败、密钥存储不可用或无法确认全部删除时，命令行仍删除本程序的 XDG 配置和数据目录，并提示手动处理钥匙串。
+命令行关闭临时小帮手的标准输入并等待退出，或请求运行中的主进程停机。停机失败时保留文件并报错。小帮手启动失败、密钥存储不可用或无法确认全部删除时，命令行仍删除本程序的配置和数据目录，并提示手动处理钥匙串。
 
 `node bin/speakmore.mjs toggle` 经已有控制通道发送一次切换，再运行一次结束录音。`status --json` 的 status.phase 为听写阶段，status.capabilities 为当前报告。完成时状态机已回 idle，悬浮条短暂显示 done。quit 由 `node bin/speakmore.mjs stop` 发出。
 

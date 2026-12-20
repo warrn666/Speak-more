@@ -4,11 +4,19 @@
 import { describeHotkeyProblem } from "../hotkeys/bindings.mjs";
 import { msg } from "../i18n/index.mjs";
 import { findModel } from "../models/catalog.mjs";
+import { hostPlatform } from "../platform.mjs";
 
 const OPEN_SETTINGS = msg("setup.openSettings");
 
+export function microphoneProblem(platform = hostPlatform) {
+  if (platform === "darwin") return msg("setup.blocker.noMicrophoneMac");
+  if (platform === "win32") return msg("setup.blocker.noMicrophoneWindows");
+  return msg("setup.blocker.noMicrophone");
+}
+
 /**
  * @param {object} setup
+ * @param {NodeJS.Platform} [setup.platform] 运行小帮手的系统
  * @param {{ state: "missing" | "unreadable" | "checking" | "rejected" | "ready", problem: object | string | null, cause?: string }} setup.key
  *   见 key-manager.mjs
  * @param {{ microphone: string, listen: boolean | null, trusted: boolean | null }} setup.permissions
@@ -26,6 +34,7 @@ const OPEN_SETTINGS = msg("setup.openSettings");
  *   degraded：能用但打了折扣时的说明
  */
 export function summarizeSetup({
+  platform,
   key,
   permissions,
   helper,
@@ -77,7 +86,7 @@ export function summarizeSetup({
 
   if (permissions.microphone !== "granted") {
     missing.push(msg("setup.missing.microphone"));
-    blocker ??= msg("setup.blocker.noMicrophone", { where: OPEN_SETTINGS });
+    blocker ??= microphoneProblem(platform);
   }
   // 全局热键不可用时仍可从托盘或命令行听写。
   if (permissions.listen === false) missing.push(msg("setup.missing.listen"));

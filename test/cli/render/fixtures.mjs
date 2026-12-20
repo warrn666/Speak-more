@@ -20,7 +20,7 @@ export const english = { ...plain, t: en };
 
 export const ready = {
   pid: 4321,
-  version: "0.1.0",
+  version: "0.1.1",
   starting: false,
   "hotkey.dictate": hotkey,
   "hotkey.cancel": '["Escape"]',

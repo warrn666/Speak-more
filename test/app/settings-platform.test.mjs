@@ -4,14 +4,14 @@ import { test } from "node:test";
 import { startSettingsServer } from "../../src/app/settings-server.mjs";
 import { createTranslator } from "../../src/i18n/index.mjs";
 
-async function openSettings(t, platform) {
+async function openSettings(t, platform, locale = "zh-CN", page = "settings") {
   let opened;
   const server = await startSettingsServer({
     platform,
     theme: "ink",
     packageDir: import.meta.dirname,
     arch: "x64",
-    say: createTranslator("zh-CN"),
+    say: createTranslator(locale),
     spawn(command, args) {
       opened = { command, args };
       const child = new EventEmitter();
@@ -21,7 +21,7 @@ async function openSettings(t, platform) {
     },
   });
   t.after(() => server.close());
-  await server.open();
+  await server.open(page);
   return opened;
 }
 
@@ -35,6 +35,21 @@ test("按平台用默认浏览器打开回环设置链接，Windows start 使用
     const url = opened.args.at(-1);
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/settings\?token=[\w-]+$/);
     assert.deepEqual(opened, { command, args: [...args, url] });
+  }
+});
+
+test("设置向导只提供当前系统和语言的麦克风排查提示", async (t) => {
+  for (const [locale, linux, mac, windows] of [
+    ["zh-CN", "麦克风和 PipeWire", "系统设置 → 隐私与安全性", "设置 → 隐私和安全性"],
+    ["zh-TW", "麥克風和 PipeWire", "系統設定 → 隱私權與安全性", "設定 → 隱私權和安全性"],
+    ["en", "microphone and PipeWire", "System Settings → Privacy & Security", "Settings → Privacy & security"],
+  ]) {
+    for (const [platform, hint] of Object.entries({ linux, darwin: mac, win32: windows })) {
+      const { args } = await openSettings(t, platform, locale, "welcome");
+      const html = await (await fetch(args.at(-1))).text();
+      assert.ok(html.includes(hint), `${platform} ${locale}: ${hint}`);
+      assert.equal(html.includes("PipeWire"), platform === "linux");
+    }
   }
 });
 
