@@ -14,6 +14,8 @@ test("Windows 按当前用户和 SYSTEM 的 SID 赋予目录、子目录及文�
   assert.deepEqual(grants, [
     ["icacls", dir, "/inheritance:r", "/grant:r", "*S-1-5-21-42:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F"],
   ]);
-  sid = "S-1-invalid";
-  assert.throws(() => restrictToOwner(dir, { platform: "win32", run }), /SID/);
+  for (sid of ["S-1-invalid", 'S-1-5-"21-42', 'S-1-5-21-42"\r\n"其他用户","S-1-5-21-43']) {
+    assert.throws(() => restrictToOwner(dir, { platform: "win32", run }), /SID/);
+  }
+  assert.equal(grants.length, 1);
 });

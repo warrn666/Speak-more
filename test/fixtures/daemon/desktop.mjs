@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { appendFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 const { spawn, execFile } = childProcess;
 const browser = { linux: "xdg-open", darwin: "open", win32: "cmd.exe" }[process.platform];
@@ -27,4 +28,15 @@ childProcess.execFile = (command, args, options, callback) => {
   const missing = !enabled && (action === "is-enabled" || (action === "query" && args.includes("/v")));
   callback(missing ? Object.assign(new Error("disabled"), { code: 1, stdout: "disabled" }) : null, "");
 };
+
+// 首次列出模型会探测设备。下载测试固定使用一张模拟显卡，避免等待 Metal 编译着色器。
+if (process.env.FAKE_MODEL) {
+  const run = promisify(childProcess.execFile);
+  childProcess.execFile[promisify.custom] = async (command, args, options) => {
+    if (command === process.execPath && args[1] === "--devices") {
+      return { stdout: JSON.stringify([{ kind: "vulkan", deviceType: "gpu" }]), stderr: "" };
+    }
+    return run(command, args, options);
+  };
+}
 syncBuiltinESMExports();

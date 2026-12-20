@@ -12,8 +12,8 @@ const SYSTEM_SID = "S-1-5-18";
 /** 当前用户的 SID：whoami /user 的 CSV 输出是 "机器名\用户名","S-1-5-21-…" */
 export function currentUserSid(run = execFileSync) {
   const line = run("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
-  const sid = line.trim().split(",").at(-1)?.replace(/"/g, "");
-  if (!/^S-1-\d+(-\d+)+$/.test(sid)) throw new Error("whoami /user 没给出有效的 SID");
+  const sid = /^"(?:[^"\r\n]|"")+","(S-1-\d+(?:-\d+)+)"$/.exec(line.trim())?.[1];
+  if (!sid) throw new Error("whoami /user 没给出有效的 SID");
   return sid;
 }
 
@@ -29,7 +29,7 @@ export function restrictToOwner(dir, { platform = hostPlatform, run = execFileSy
     return;
   }
   const grant = (sid) => `*${sid}:(OI)(CI)F`;
-  // /inheritance:r 去掉继承来的条目，/grant:r 把这两条换成只有这些（再跑一次结果一样）
+  // 直接调用 icacls，去掉继承来的条目，再替换这两个 SID 的显式授权。
   run("icacls", [dir, "/inheritance:r", "/grant:r", grant(currentUserSid(run)), grant(SYSTEM_SID)], {
     stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
