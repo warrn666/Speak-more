@@ -1,0 +1,227 @@
+.style-panel {
+  background: var(--surface);
+  box-shadow: var(--edge);
+  border-radius: var(--radius-card);
+  padding: 0 var(--space-6);
+}
+#styles header {
+  margin-bottom: var(--space-4);
+}
+#styles .primary {
+  height: var(--control-lg);
+  padding-inline: var(--space-6);
+}
+#styles h2 {
+  margin: var(--space-6) 0 var(--space-3);
+  gap: var(--space-3);
+}
+.style-info small {
+  display: block;
+  margin-top: var(--space-1);
+}
+#styles small {
+  font-weight: var(--weight-regular);
+}
+#styles h2 small,
+#back-styles,
+#show-prompt,
+.style-actions,
+.trial > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+#styles small .icon {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+#styles .select {
+  width: auto;
+  max-width: 65%;
+}
+.style-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 4.75rem;
+  padding: var(--space-3) 0;
+}
+#style-fields .row {
+  min-height: 3.5rem;
+  font-weight: var(--weight-medium);
+}
+.style-row + .style-row,
+#style-fields .row:not([hidden]) + .row {
+  border-top: 1px solid var(--line);
+}
+.style-icon {
+  display: grid;
+  place-items: center;
+  height: var(--control-lg);
+  width: var(--control-lg);
+  border-radius: var(--radius-block);
+  color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 9%, transparent);
+}
+.style-icon svg {
+  height: 1.3rem;
+  width: 1.3rem;
+}
+.style-info {
+  overflow-wrap: anywhere;
+}
+.style-info strong {
+  font-weight: var(--weight-semibold);
+}
+.plain {
+  background: none;
+}
+#custom-list p {
+  padding: var(--space-4) 0;
+}
+#back-styles,
+#show-prompt {
+  min-height: var(--control-md);
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+}
+#back-styles {
+  margin: calc(-1 * var(--space-8)) 0 var(--space-2) -0.25rem;
+}
+#back-styles:hover,
+#show-prompt:hover {
+  color: var(--primary);
+}
+#show-prompt {
+  scroll-margin-top: var(--space-6);
+}
+#show-prompt[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+#style-fields #style-name {
+  width: 60%;
+}
+#extra-row label {
+  font-weight: var(--weight-semibold);
+}
+#style-fields :disabled:not([type="radio"]) {
+  opacity: 1;
+}
+#style-fields fieldset:disabled label {
+  cursor: default;
+}
+#style-fields fieldset:disabled label:not(:has(:checked)) {
+  color: var(--ink-2);
+  background: none;
+}
+#extra-row {
+  margin-top: var(--space-4);
+}
+#style-extra {
+  display: block;
+  resize: vertical;
+  min-height: 4rem;
+  margin: var(--space-2) 0 var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  width: 100%;
+  border: none;
+  font: inherit;
+  color: inherit;
+  border-radius: var(--radius-control);
+  background: var(--surface-solid);
+  box-shadow: var(--ring);
+}
+#style-extra::placeholder {
+  color: var(--ink-2);
+}
+.trial {
+  margin-top: var(--space-4);
+}
+.trial > div {
+  gap: var(--space-3);
+}
+#comparison,
+#style-prompt,
+#styles [role="alert"]:not(:empty) {
+  margin: var(--space-4) 0;
+}
+#styles h3 {
+  margin: 0 0 var(--space-2);
+}
+#comparison,
+#style-prompt {
+  padding-block: var(--space-4);
+  overflow-wrap: anywhere;
+}
+#comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+#comparison > div + div {
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--line);
+}
+#comparison > div + div h3 {
+  color: var(--primary);
+}
+#prompt-text,
+#original,
+#polished {
+  white-space: pre-wrap;
+}
+h1#style-title small {
+  margin-left: var(--space-3);
+  vertical-align: middle;
+}
+#prompt-text {
+  line-height: 1.8;
+}
+@media (max-width: 56rem) {
+  #back-styles {
+    margin-top: 0;
+  }
+}
+@media (max-width: 40rem) {
+  nav .nav-item {
+    padding: 0 var(--space-1);
+    gap: var(--space-1);
+    white-space: nowrap;
+  }
+  .style-panel {
+    padding-inline: var(--space-3);
+  }
+  #styles .primary {
+    padding-inline: var(--space-4);
+  }
+  #styles .select {
+    max-width: 78%;
+  }
+  .style-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .style-actions {
+    grid-column: 2;
+    justify-content: flex-end;
+  }
+  #comparison {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+  #comparison > div + div {
+    padding: var(--space-3) 0 0;
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #show-prompt svg {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  #comparison:not([hidden]),
+  #style-prompt:not([hidden]) {
+    animation: appear var(--dur-base) var(--ease-out);
+  }
+}

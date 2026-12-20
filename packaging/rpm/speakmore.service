@@ -1,0 +1,17 @@
+[Unit]
+Description=SpeakMore voice dictation
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/node /usr/libexec/speakmore/src/app/main.mjs
+Restart=on-failure
+RestartSec=3
+# The control socket is already owned by another SpeakMore instance.
+SuccessExitStatus=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

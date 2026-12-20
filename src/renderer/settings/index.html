@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="session" content="{{session}}">
+    <title>SpeakMore · 设置</title>
+    <style nonce="{{nonce}}">/* settings-styles */</style>
+  </head>
+  <body>
+    <svg hidden aria-hidden="true">
+      <!-- 来自上游 hub 的 Lucide 图标 -->
+      <symbol id="i-workflow" viewBox="0 0 24 24"><g><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></g></symbol>
+      <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24">
+        <path
+          d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+        />
+        <path d="m9 12l2 2l4-4" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><g><path d="M12 19v3m7-12v2a7 7 0 0 1-14 0v-2"/><rect width="6" height="13" x="9" y="2" rx="3"/></g></symbol>
+      <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4"/></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2" /><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10" /></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><g><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></symbol>
+      <symbol id="i-rotate-cw" viewBox="0 0 24 24"><g><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></g></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24">
+        <path d="M10 5H3m9 14H3M14 3v4m2 10v4m5-9h-9m9 7h-5m5-14h-7m-6 5v4m0-2H3" />
+      </symbol>
+      <symbol id="i-letter-text" viewBox="0 0 24 24"><path d="M15 12h6m-6-6h6M3 13l3.553-7.724a.5.5 0 0 1 .894 0L11 13m-8 5h18M3.92 11h6.16"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><g><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/><path d="m8 13l4-7l4 7m-6.9-2h5.7"/></g></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24">
+        <path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5m4-1v5l4 2" />
+      </symbol>
+      <symbol id="i-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 16v-4m0-4h.01" />
+      </symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24"><path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/></symbol>
+      <symbol id="i-laptop" viewBox="0 0 24 24"><path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2zm2.054 10.987H3.946"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5a9 9 0 0 1-13 8L3 21l1.5-5A9 9 0 1 1 21 11.5Z"/><path d="M9 10h6m-6 4h3"/></symbol>
+      <symbol id="i-formal" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Zm0 0v6h6M8 12h8m-8 4h5"/></symbol>
+      <symbol id="i-notes" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/></symbol>
+      <symbol id="i-tech" viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5M14 4l-4 16"/></symbol>
+    </svg>
+    <div id="app" hidden>
+      <aside class="sidebar">
+        <div class="brand">{{logo}}SpeakMore</div>
+        <nav aria-label="设置">
+          <button id="models" class="nav-item" type="button">
+            <svg aria-hidden="true" class="icon"><use href="#i-workflow"/></svg>模型提供方
+          </button>
+          <button id="status" class="nav-item" type="button">
+            <svg aria-hidden="true" class="icon"><use href="#i-activity"/></svg>能力状态
+          </button>
+          <h3 class="future">听写</h3>
+          <button id="scene-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-sliders"/></svg>场景</button>
+          <button id="style-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-letter-text"/></svg>润色风格</button>
+          <button id="vocabulary-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg>专有词典</button>
+          <button id="pending-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-pencil"/></svg>待处理</button>
+          <h3 class="future">记录与系统</h3>
+          <button id="recent-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-history"/></svg>最近听写</button>
+          <button id="usage-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-zap"/></svg>用量</button>
+          <button id="hotkeys-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg>热键</button>
+          <button id="follow-nav" class="nav-item" type="button"><svg aria-hidden="true" class="icon"><use href="#i-laptop"/></svg>跟手模式</button>
+        </nav>
+        <div class="startup">
+          <label class="row">登录时启动<input type="checkbox" id="startup" class="switch"></label>
+          <div id="startup-error" role="alert"></div>
+        </div>
+      </aside>
+
+      <main>
+        <header id="intro" hidden>
+          <div class="brand">{{logo}}SpeakMore</div>
+          <ol aria-label="首次引导">
+            <li>密钥</li>
+            <li>热键</li>
+            <li>授权</li>
+          </ol>
+          <h1 id="step-title" aria-live="polite">开始语音输入</h1>
+        </header>
+        <form id="providers" novalidate autocomplete="off">
+          <p id="key-intro">转写和润色共用一把阿里云百炼密钥</p>
+          <h1 id="model-title">模型提供方</h1>
+          <div class="privacy">
+            <svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg>
+            <span id="privacy" aria-live="polite"></span>
+          </div>
+          <section id="choices">
+            <div class="model-row">
+              <h2><svg aria-hidden="true" class="icon"><use href="#i-mic"/></svg>转写</h2>
+              <select class="select" id="audio" aria-label="转写模型提供方"></select>
+              <div id="audio-model"></div>
+            </div>
+            <label class="custom-address" hidden>转写服务地址
+              <input type="url" id="audio-url" placeholder="https://example.com/v1" spellcheck="false">
+            </label>
+            <div id="local" hidden>
+              <div>
+                <p id="local-status" role="status"></p>
+                <code id="local-install" hidden></code>
+                <progress id="local-progress" max="100" aria-label="模型下载进度" hidden></progress>
+              </div>
+              <button id="local-action" class="button" type="button" hidden>下载模型</button>
+            </div>
+            <div class="model-row">
+              <h2><svg aria-hidden="true" class="icon"><use href="#i-pencil"/></svg>润色</h2>
+              <select class="select" id="text" aria-label="润色模型提供方"></select>
+              <div id="text-model"></div>
+            </div>
+            <label class="custom-address" hidden>润色服务地址
+              <input type="url" id="text-url" placeholder="https://example.com/v1" spellcheck="false">
+            </label>
+          </section>
+          <section id="region" class="row">
+            <h2 id="region-label">百炼区域</h2>
+            <fieldset class="segmented" aria-labelledby="region-label">
+              <label><input type="radio" name="region" value="beijing">中国北京</label>
+              <label><input type="radio" name="region" value="singapore">新加坡</label>
+            </fieldset>
+          </section>
+          <section class="secrets">
+            <h2>API 密钥</h2>
+            <p id="key-info"></p>
+            <div id="keys"></div>
+            <template id="key-field">
+              <label><span>模型提供方</span><input type="password" autocomplete="off" spellcheck="false" placeholder="输入 API 密钥"></label>
+            </template>
+          </section>
+          <div id="error" role="alert"></div>
+          <footer>
+            <button class="button" id="skip" type="button">跳过</button>
+            <button id="other-providers" type="button">其他模型提供方</button>
+            <button class="button primary" id="save" type="submit">保存</button>
+          </footer>
+        </form>
+
+        <section id="hotkeys" hidden>
+          <header class="row">
+            <h1>热键</h1>
+            <button class="button primary" type="button" id="configure-shortcuts" disabled>去系统设置修改</button>
+          </header>
+          <p>按一下听写热键开始录音，再按一下结束。</p>
+          <div id="hotkey-list" class="style-panel"></div>
+          <p id="hotkey-info" role="status"></p>
+          <div id="hotkey-error" role="alert"></div>
+          <footer id="binding-actions" hidden>
+            <button class="button" type="button" id="next-step">跳过</button>
+            <button class="button primary" type="button" id="open-system" disabled>打开系统热键设置</button>
+          </footer>
+        </section>
+        <section id="permissions" hidden aria-live="polite">
+          <p>贴字只申请键盘权限。录音检查不会录下声音。</p>
+          <div class="style-panel">
+            <div class="permission">
+              <div>
+                <h2><svg aria-hidden="true" class="icon"><use href="#i-keyboard"/></svg>贴字<span id="paste-state"></span></h2>
+                <p id="paste-info"></p>
+              </div>
+              <button id="allow-paste" class="button" type="button">请求贴字授权</button>
+            </div>
+            <div class="permission">
+              <div>
+                <h2><svg aria-hidden="true" class="icon"><use href="#i-mic"/></svg>录音<span id="recording-state"></span></h2>
+                <p id="recording-info"></p>
+              </div>
+              <button id="allow-recording" class="button" type="button">请求录音授权</button>
+            </div>
+          </div>
+          <div id="permission-error" role="alert"></div>
+          <footer>
+            <button class="button" type="button" id="finish">跳过</button>
+          </footer>
+        </section>
+        <section id="follow" hidden>
+          <header class="row">
+            <h1><label for="follow-switch">跟手模式</label></h1>
+            <input id="follow-switch" type="checkbox" class="switch" aria-describedby="follow-status">
+          </header>
+          <p id="follow-status" role="status"></p>
+          <div id="follow-notice" hidden>
+            <p id="follow-message"></p>
+            <code id="follow-install" hidden></code>
+            <button id="follow-retry" class="button" type="button">重新检查</button>
+          </div>
+          <div class="style-panel">
+            <div class="row">
+              <strong>开始或结束听写</strong>
+              <div class="row">
+                <kbd id="follow-key"></kbd>
+                <button id="follow-record" class="button primary" type="button">录制按键</button>
+              </div>
+            </div>
+            <div class="row"><strong>纠正</strong><span><kbd id="follow-correct"></kbd> ＋ <kbd>空格</kbd></span></div>
+            <div class="row"><strong>作废听写</strong><span>按住 <kbd id="follow-cancel"></kbd> 满 2 秒</span></div>
+            <div class="row"><strong>紧急退出</strong><span><kbd>Esc</kbd> ＋ <kbd>Backspace</kbd> ＋ <kbd>Enter</kbd></span></div>
+          </div>
+          <div id="follow-error" role="alert"></div>
+          <h2><svg aria-hidden="true" class="icon"><use href="#i-shield"/></svg>键盘权限</h2>
+          <p>开启后，SpeakMore 会独占键盘，识别热键并将其余按键转发给系统。关闭后恢复系统热键。</p>
+          <p>安装权限规则后，当前登录用户的所有程序都能读取和模拟按键。关闭跟手模式不会移除规则。</p>
+          <dialog id="follow-dialog" aria-labelledby="follow-title">
+            <h2 id="follow-title">请按下并松开一个键</h2>
+            <p>可用左右 Alt、Ctrl、Shift、Meta、F1 至 F24 或菜单键。</p>
+            <div id="follow-preview" role="status"></div>
+            <div id="follow-record-error" role="alert"></div>
+            <footer><button id="follow-close" class="button" type="button">取消录制</button></footer>
+          </dialog>
+        </section>
+        <section id="capabilities" hidden>
+          <div class="row">
+            <h1>能力状态</h1>
+            <button class="button" type="button" id="refresh">
+              <svg aria-hidden="true" class="icon"><use href="#i-rotate-cw"/></svg>刷新
+            </button>
+          </div>
+          <p id="summary"></p>
+          <dl id="report"></dl>
+          <div id="report-error" role="alert"></div>
+        </section>
+        <section id="scenes" hidden>
+          <div id="scene-list">
+            <header class="row">
+              <h1>场景</h1>
+              <button type="button" class="button primary" id="new-scene" disabled><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新建场景</button>
+            </header>
+            <p>每次听写使用录音结束时的场景。开始整理后再切换，从下一次听写生效。</p>
+            <div id="scene-error" role="alert"></div>
+            <div id="scene-rows" class="style-panel"></div>
+          </div>
+          <form id="scene-editor" hidden autocomplete="off" novalidate>
+            <button type="button" id="back-scenes"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>场景</button>
+            <header class="row">
+              <h1 id="scene-title">编辑场景</h1>
+              <button type="submit" class="button primary">保存</button>
+            </header>
+            <div id="scene-edit-error" role="alert"></div>
+            <div class="style-panel" id="scene-fields">
+              <label class="row">场景名称<input id="scene-name" placeholder="例如，工作邮件" required></label>
+              <label class="row">润色风格<select class="select" id="scene-style"></select></label>
+            </div>
+            <h2>专有词典</h2>
+            <p>听写按从上到下的顺序使用词典。纠正时，词条只会加入选中的收录词典。</p>
+            <div class="style-panel">
+              <div id="scene-books"></div>
+              <div class="row" id="attach-book">
+                <select class="select" id="available-books" aria-label="选择专有词典"></select>
+                <button class="button" type="button" id="add-book">挂上词典</button>
+              </div>
+            </div>
+          </form>
+        </section>
+        <section id="styles" hidden>
+          <div id="style-list">
+            <header class="row">
+              <h1>润色风格</h1>
+              <button type="button" class="button primary" id="new-style" disabled><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新建风格</button>
+            </header>
+            <p>在「场景」中为每个场景选择润色风格。</p>
+            <div id="list-error" role="alert"></div>
+            <h2>预设 <small><svg aria-hidden="true" class="icon"><use href="#i-lock"/></svg>只读</small></h2>
+            <div class="style-panel" id="preset-list"></div>
+            <h2>自定义</h2>
+            <div class="style-panel" id="custom-list"></div>
+          </div>
+          <form id="style-editor" hidden autocomplete="off" novalidate>
+            <button type="button" id="back-styles"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>润色风格</button>
+            <header class="row">
+              <h1 id="style-title">编辑风格</h1>
+              <button type="button" class="button primary" id="copy-style">以此为底新建</button>
+              <button type="submit" class="button primary" id="save-style">保存</button>
+            </header>
+            <div id="style-error" role="alert"></div>
+            <div class="style-panel" id="style-fields">
+              <label class="row" id="name-row">风格名称<input id="style-name" placeholder="输入名称" required></label>
+              <div class="row">
+                <span id="tone-label">语气</span>
+                <fieldset class="segmented" aria-labelledby="tone-label">
+                  <label><input type="radio" name="tone" value="spoken">照原样口语</label>
+                  <label><input type="radio" name="tone" value="written">收成书面</label>
+                </fieldset>
+              </div>
+              <div class="row">
+                <span id="period-label">末尾句号</span>
+                <fieldset class="segmented" aria-labelledby="period-label">
+                  <label><input type="radio" name="period" value="omit">不加</label>
+                  <label><input type="radio" name="period" value="keep">保留</label>
+                </fieldset>
+              </div>
+              <label class="row">列表
+                <select class="select" name="list">
+                  <option value="none">不用</option>
+                  <option value="numbered">说到多件事时用编号列表</option>
+                  <option value="points">默认写成要点</option>
+                </select>
+              </label>
+              <label class="row">压缩
+                <select class="select" name="compression">
+                  <option value="keep">不压缩，只删口头禅</option>
+                  <option value="summarize">可以概括、去掉铺垫</option>
+                </select>
+              </label>
+              <label class="row">代码标识符加反引号<input type="checkbox" class="switch" name="code"></label>
+            </div>
+            <div id="extra-row">
+              <label class="row" for="style-extra">补充要求 <small id="extra-count"></small></label>
+              <textarea id="style-extra" rows="2" placeholder="例如，保留「哥」「姐」等称呼" aria-describedby="extra-count extra-hint"></textarea>
+              <small id="extra-hint">优先于风格选项。不能添加原文没有的内容、回答问题或翻译。</small>
+            </div>
+            <div class="row trial">
+              <div><button class="button" type="button" id="try-style">试一试</button><small title="使用最近一次听写的原文，没有原文时使用内置示例">计入用量</small></div>
+              <button type="button" id="show-prompt" aria-expanded="false" aria-controls="style-prompt">完整提示词<svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+            </div>
+            <div id="trial-error" role="alert"></div>
+            <div id="comparison" class="style-panel" aria-live="polite" hidden>
+              <div><h3 id="original-title">原文</h3><div id="original"></div></div>
+              <div><h3>润色成品</h3><div id="polished"></div></div>
+            </div>
+            <div id="style-prompt" class="style-panel" hidden>
+              <h3>完整提示词 · 只读</h3>
+              <div id="prompt-text"></div>
+            </div>
+          </form>
+        </section>
+        <section id="vocabulary" hidden>
+          <button type="button" id="back-books" hidden><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>专有词典</button>
+          <header class="row">
+            <h1 id="vocabulary-title">专有词典</h1>
+            <button type="button" class="button primary" id="vocabulary-add" disabled>
+              <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+              <span id="vocabulary-add-label">新建词典</span>
+            </button>
+          </header>
+          <p id="vocabulary-hint"></p>
+          <div id="vocabulary-error" role="alert"></div>
+          <div class="style-panel" id="vocabulary-list"></div>
+          <template id="book-icon"><span class="style-icon"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg></span></template>
+          <dialog id="vocabulary-dialog" aria-labelledby="vocabulary-edit-title">
+            <form id="vocabulary-form" autocomplete="off" novalidate>
+              <h2 id="vocabulary-edit-title">新建词典</h2>
+              <label for="vocabulary-value" id="vocabulary-label">词典名称</label>
+              <input id="vocabulary-value" spellcheck="false" required autofocus>
+              <div id="variants">
+                <div class="row">
+                  <span>听错写法 <small>选填</small></span>
+                  <button type="button" class="button" id="add-variant">添加听错写法</button>
+                </div>
+                <div id="variant-list"></div>
+                <small>润色时会按上下文判断是否改成标准写法。</small>
+              </div>
+              <div id="vocabulary-edit-error" role="alert"></div>
+              <footer>
+                <button type="button" class="button plain" id="vocabulary-cancel">取消</button>
+                <button type="submit" class="button primary">保存</button>
+              </footer>
+            </form>
+          </dialog>
+        </section>
+
+        <section id="pending" hidden>
+          <h1>待处理</h1>
+          <p>确认两种写法和收录词典后加入。加入的词条从下一次听写起生效。</p>
+          <div id="pending-error" role="alert"></div>
+          <div class="style-panel" id="pending-list"></div>
+          <header class="row">
+            <h2>忽略名单</h2>
+            <button type="button" class="button plain problem" id="clear-ignored" disabled>清空忽略名单</button>
+          </header>
+          <p>忽略的这对写法不会再提出。清空后可以重新提出。</p>
+          <div class="style-panel" id="ignored-list"></div>
+          <dialog id="ignored-dialog" aria-labelledby="ignored-title">
+            <h2 id="ignored-title">清空忽略名单？</h2>
+            <p>以后纠正时，所有已忽略的写法都可以重新提出。</p>
+            <footer>
+              <button class="button" id="cancel-ignored" type="button">取消</button>
+              <button class="button" id="confirm-ignored" type="button">确认清空</button>
+            </footer>
+          </dialog>
+        </section>
+
+        <section id="recent" hidden>
+          <header class="row">
+            <h1>最近听写</h1>
+            <button type="button" class="button plain problem" id="clear-recent" disabled>清除最近听写</button>
+          </header>
+          <p>本机保留最近 20 次，失败录音最多留 7 天。</p>
+          <p id="retry-hint" hidden>重试使用当前模型提供方和场景，成功后将成品复制到剪贴板。</p>
+          <div id="recent-error" role="alert"></div>
+          <div class="style-panel" id="recent-list"></div>
+          <div id="recent-empty" class="style-panel vocabulary-empty" hidden>
+            <span class="style-icon"><svg aria-hidden="true" class="icon"><use href="#i-history"/></svg></span>
+            <h2>还没有听写内容</h2>
+            <p>按下听写热键说句话，原文和成品就会出现在这里。</p>
+          </div>
+          <dialog id="recent-dialog" aria-labelledby="clear-title" aria-describedby="clear-details">
+            <h2 id="clear-title">清除最近听写？</h2>
+            <p id="clear-details">将删除全部最近听写和失败录音。用量会保留。清除后无法恢复。</p>
+            <footer>
+              <button class="button" id="cancel-clear" type="button">取消</button>
+              <button class="button" id="confirm-clear" type="button">确认清除</button>
+            </footer>
+          </dialog>
+        </section>
+
+        <section id="usage" hidden>
+          <header class="row">
+            <h1>用量</h1>
+            <button type="button" class="button plain problem" id="clear-usage" disabled>清除用量</button>
+          </header>
+          <p>用量只保存在本机，不含听写文字。每月 1 日按本地时间开始计数。</p>
+          <div id="usage-error" role="alert"></div>
+          <div id="usage-report" hidden>
+            <div class="style-panel">
+              <table aria-label="按模型提供方和型号汇总的用量">
+                <thead>
+                  <tr>
+                    <th scope="col">模型提供方 / 型号</th>
+                    <th scope="col">本月</th>
+                    <th scope="col">累计</th>
+                    <th scope="col">本月等待时间中位数</th>
+                  </tr>
+                </thead>
+                <tbody id="usage-rows"></tbody>
+              </table>
+            </div>
+            <p>润色包含纠正和试一试，token 按输入 / 输出列出。次数含失败的调用，等待时间中位数只算成功的。</p>
+          </div>
+          <div id="usage-empty" class="style-panel vocabulary-empty" hidden>
+            <span class="style-icon"><svg aria-hidden="true" class="icon"><use href="#i-zap"/></svg></span>
+            <h2>还没有用量记录</h2>
+            <p>完成一次听写或在润色风格里试一试，就能在这里查看用量。</p>
+          </div>
+          <dialog id="usage-dialog" aria-labelledby="usage-title" aria-describedby="usage-details">
+            <h2 id="usage-title">清除用量？</h2>
+            <p id="usage-details">用量清除后无法恢复。最近听写和失败录音会保留。</p>
+            <footer>
+              <button class="button" id="cancel-usage" type="button">取消</button>
+              <button class="button" id="confirm-usage" type="button">确认清除</button>
+            </footer>
+          </dialog>
+        </section>
+      </main>
+    </div>
+    <div id="loading" role="status">正在读取设置…</div>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" nonce="{{nonce}}">/* settings-page */</script>
+  </body>
+</html>

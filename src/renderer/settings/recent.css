@@ -1,0 +1,105 @@
+#recent header + p,
+#clear-details,
+#usage-details {
+  margin-top: var(--space-2);
+}
+#recent-list,
+#recent-empty,
+#recent-error:not(:empty) {
+  margin-top: var(--space-4);
+}
+#recent-empty {
+  padding-inline: var(--space-4);
+}
+.recent-row {
+  padding-block: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.recent-row + .recent-row {
+  border-top: 1px solid var(--line);
+}
+.recent-row .row {
+  min-height: var(--control-md);
+  margin-bottom: var(--space-2);
+}
+.recent-row .row > small {
+  flex: none;
+}
+.recent-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  flex-wrap: wrap;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.recent-meta strong {
+  color: var(--ink);
+  font-weight: var(--weight-semibold);
+}
+.recent-meta :is(.ok, .problem) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: var(--weight-medium);
+}
+.recent-meta :is(.ok, .problem)::before {
+  content: "";
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+.recent-text {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: baseline;
+  white-space: pre-wrap;
+}
+.recent-text + .recent-text {
+  margin-top: var(--space-1);
+}
+.recent-text:last-child {
+  font-weight: var(--weight-semibold);
+}
+:is(#recent-dialog, #usage-dialog, #ignored-dialog) {
+  width: min(26rem, 100% - 2rem);
+  color: var(--ink);
+  background: var(--surface-solid);
+  border: none;
+  border-radius: var(--radius-card);
+  box-shadow: var(--edge), var(--shadow-popover);
+  padding: var(--space-6);
+}
+:is(#recent-dialog, #usage-dialog, #ignored-dialog)::backdrop {
+  background: rgb(0 0 0 / 25%);
+}
+:is(#recent-dialog, #usage-dialog, #ignored-dialog) footer {
+  margin-top: var(--space-6);
+}
+#confirm-ignored,
+#confirm-clear,
+#confirm-usage {
+  color: var(--bg);
+  background: var(--problem);
+}
+@media (max-width: 40rem) {
+  .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .recent-meta {
+    gap: var(--space-1) var(--space-2);
+  }
+  .recent-meta time {
+    width: 100%;
+    font-size: var(--text-micro);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #recent:not([hidden]),
+  :is(#recent-dialog, #usage-dialog, #ignored-dialog)[open] {
+    animation: appear var(--dur-base) var(--ease-out);
+  }
+}

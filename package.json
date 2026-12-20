@@ -1,0 +1,55 @@
+{
+  "name": "speakmore",
+  "productName": "SpeakMore",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fedora KDE 上的语音输入，按热键听写，将转写并润色后的文字贴进当前输入框。",
+  "license": "MIT",
+  "keywords": [
+    "dictation",
+    "voice-input",
+    "speech-to-text",
+    "linux",
+    "openai"
+  ],
+  "homepage": "https://github.com/warrn666/Speak-more",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/warrn666/Speak-more.git"
+  },
+  "bugs": {
+    "url": "https://github.com/warrn666/Speak-more/issues"
+  },
+  "type": "module",
+  "main": "src/app/main.mjs",
+  "bin": {
+    "speakmore": "bin/speakmore.mjs"
+  },
+  "os": [
+    "linux"
+  ],
+  "engines": {
+    "node": "^22.13.0 || >=23.4.0"
+  },
+  "scripts": {
+    "start": "node bin/speakmore.mjs",
+    "build:native": "node scripts/build/build-native.mjs",
+    "rpm": "bash scripts/build/rpm.sh",
+    "i18n:zh-tw": "node scripts/dev/make-zh-tw.mjs",
+    "test": "npm run test:unit",
+    "test:unit": "node scripts/dev/check-node.mjs && node --test --test-timeout=5000 \"test/**/*.test.mjs\"",
+    "test:native": "node scripts/dev/test-native.mjs",
+    "lint": "biome check .",
+    "check": "biome check . && npm test && npm run test:native"
+  },
+  "dependencies": {
+    "@audio/decode-webm": "1.6.1",
+    "opencc-js": "1.4.2",
+    "transcribe-cpp": "0.4.0",
+    "ws": "8.22.0"
+  },
+  "devDependencies": {
+    "@audio/decode-opus": "1.3.3",
+    "@biomejs/biome": "2.5.15"
+  }
+}

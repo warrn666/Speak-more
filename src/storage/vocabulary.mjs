@@ -1,0 +1,360 @@
+import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { LocalizedError, msg } from "../i18n/index.mjs";
+import {
+  decodeImport,
+  MAX_IMPORT_BYTES,
+  MAX_TERM_LENGTH,
+  MAX_TERMS,
+  normalizeTerm,
+  parseTermList,
+  termKey,
+  termProblem,
+} from "../vocabulary/terms.mjs";
+
+// 新词条排在每本词典最前面，送给模型时优先。每次操作重新读，命令行和设置页共用一份数据。
+const newBook = (name = "我的词条") => ({ id: crypto.randomUUID(), name, entries: [] });
+const standardOf = (entry) => entry.standard;
+
+/** Windows 上目标文件正被别的程序开着（杀毒软件扫描、搜索索引）时换不上，报的是这几种，过一会儿就好 */
+const BUSY = new Set(["EPERM", "EACCES", "EBUSY"]);
+/** 被拒后隔多久再试（毫秒），合计约半秒：写词典是在主进程里同步做的，等太久界面会卡 */
+const RETRY_WAITS = [10, 20, 40, 80, 160, 250];
+
+/**
+ * 把写好的临时文件换成正式的。Windows 上目标正被别的程序开着时会被拒（别的程序允许删除共享也一样），
+ * 隔一会儿再试（graceful-fs 也是这么做的）；别的系统、别的错误照原样抛
+ */
+export function replaceFile(from, to, { rename = renameSync, platform = process.platform, waits = RETRY_WAITS } = {}) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      if (platform !== "win32" || attempt >= waits.length || !BUSY.has(error?.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waits[attempt]);
+    }
+  }
+}
+
+/** 读写文件出错时给人看的原因：常见的几种照这种语言说，别的给错误代码 */
+const fileReason = (error) =>
+  ["ENOENT", "EACCES", "EPERM", "EISDIR"].includes(error?.code)
+    ? msg(`vocabulary.fileErrors.${error.code}`)
+    : (error?.code ?? String(error?.message ?? error));
+
+function invalidDictionaries(file) {
+  return new Error(`专有词典文件 ${file} 的格式不对，请检查词典名称和词条`);
+}
+
+function readJson(file, legacy = false) {
+  let text;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    throw new LocalizedError(msg("vocabulary.unreadable", { file, reason: fileReason(error) }), { cause: error });
+  }
+  try {
+    return JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    // JSON 解析错误可能带有词典内容，不写进日志。
+    if (!legacy) throw invalidDictionaries(file);
+    throw new LocalizedError(msg("vocabulary.malformed", { file }));
+  }
+}
+
+function migrate(stored, file) {
+  const terms = Array.isArray(stored) ? stored : stored?.terms;
+  if (!Array.isArray(terms) || terms.some((term) => typeof term !== "string")) {
+    throw new LocalizedError(msg("vocabulary.malformed", { file }));
+  }
+  const book = newBook();
+  const seen = new Set();
+  for (const raw of terms) {
+    const standard = normalizeTerm(raw);
+    if (!standard || seen.has(termKey(standard))) continue;
+    seen.add(termKey(standard));
+    book.entries.push({ standard, misheard: [] });
+  }
+  return [book];
+}
+
+function dictionariesForDictation(items, ids) {
+  // 独立开发服务器没有场景，仍使用全部词典。
+  if (ids === undefined) return items;
+  const byId = new Map(items.map((book) => [book.id, book]));
+  return ids.map((id) => {
+    const book = byId.get(id);
+    if (!book) throw new Error("找不到场景中的专有词典");
+    return book;
+  });
+}
+
+// 同一标准写法保留先遇到的拼写，合并各词典的听错写法，不改变原词条。
+function mergedEntries(books) {
+  const entries = new Map();
+  for (const book of books) {
+    for (const { standard, misheard } of book.entries) {
+      const key = termKey(standard);
+      if (!entries.has(key)) entries.set(key, { standard, variants: new Map() });
+      const { variants } = entries.get(key);
+      for (const term of misheard) variants.set(termKey(term), term);
+    }
+  }
+  return Array.from(entries.values(), ({ standard, variants }) => ({ standard, misheard: [...variants.values()] }));
+}
+
+function validateDictionaries(items, file) {
+  if (!Array.isArray(items)) throw invalidDictionaries(file);
+  const ids = new Set();
+  const names = new Set();
+  function unique(value, seen) {
+    if (typeof value !== "string" || !value || normalizeTerm(value) !== value || seen.has(termKey(value)))
+      throw invalidDictionaries(file);
+    seen.add(termKey(value));
+  }
+  for (const book of items) {
+    unique(book?.id, ids);
+    unique(book.name, names);
+    if (!Array.isArray(book.entries)) throw invalidDictionaries(file);
+    const standards = new Set();
+    for (const entry of book.entries) {
+      unique(entry?.standard, standards);
+      if (!Array.isArray(entry.misheard)) throw invalidDictionaries(file);
+      const variants = new Set();
+      for (const variant of entry.misheard) unique(variant, variants);
+    }
+  }
+}
+
+export function openVocabulary(file, legacyFile) {
+  function read() {
+    if (!existsSync(file)) {
+      if (!legacyFile || !existsSync(legacyFile)) return [];
+      const items = migrate(readJson(legacyFile, true), legacyFile);
+      write(items);
+      return items;
+    }
+    const { items } = readJson(file) ?? {};
+    validateDictionaries(items, file);
+    return items;
+  }
+
+  function write(items) {
+    const temporary = `${file}.${process.pid}.tmp`;
+    try {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(temporary, `${JSON.stringify({ items }, null, 2)}\n`, { mode: 0o600 });
+      replaceFile(temporary, file);
+    } catch (error) {
+      rmSync(temporary, { force: true });
+      throw new LocalizedError(msg("vocabulary.unwritable", { file, reason: fileReason(error) }), { cause: error });
+    }
+  }
+
+  // 沿用命令行的单本操作，默认写入第一本，没有词典时才创建。
+  function firstBook() {
+    const items = read();
+    if (!items.length) items.push(newBook());
+    return { items, book: items[0] };
+  }
+
+  /** 规整并检查一个要加进来的词：有问题照实说 */
+  function checked(raw) {
+    const term = normalizeTerm(raw);
+    const problem = termProblem(term);
+    if (problem) throw new LocalizedError(msg(`vocabulary.problems.${problem}`, { max: MAX_TERM_LENGTH }));
+    return term;
+  }
+
+  function findEntry(book, previous) {
+    const found =
+      typeof previous === "string" && book.entries.find((entry) => termKey(entry.standard) === termKey(previous));
+    if (!found) throw new LocalizedError(msg("vocabulary.notFound", { term: previous }));
+    return found;
+  }
+
+  function saveEntry(book, { previous, standard, misheard }) {
+    const existing = previous === undefined ? null : findEntry(book, previous);
+    if (typeof standard !== "string") throw new Error("请填写标准写法");
+    standard = checked(standard);
+    const clash = book.entries.find((entry) => entry !== existing && termKey(entry.standard) === termKey(standard));
+    if (clash) throw new LocalizedError(msg("vocabulary.duplicate", { term: clash.standard }));
+    if (misheard === undefined) misheard = existing?.misheard ?? [];
+    if (!Array.isArray(misheard)) throw new Error("听错写法格式不对");
+    const variants = new Map();
+    for (const raw of misheard) {
+      if (typeof raw !== "string" || !normalizeTerm(raw)) throw new Error("请填写听错写法，或删掉空行");
+      const term = checked(raw);
+      variants.set(termKey(term), term);
+    }
+    const entry = { standard, misheard: [...variants.values()] };
+    if (existing) book.entries[book.entries.indexOf(existing)] = entry;
+    else {
+      if (roomOf(book.entries) === 0) throw new LocalizedError(msg("vocabulary.full", { max: MAX_TERMS }));
+      book.entries.unshift(entry);
+    }
+    return standard;
+  }
+
+  const indexOf = (terms, term) => terms.findIndex((existing) => termKey(existing) === termKey(term));
+  /** 还能加几个。手改文件可能超过上限：那就是 0，不是负数 */
+  const roomOf = (terms) => Math.max(0, MAX_TERMS - terms.length);
+
+  return {
+    /** 词典里的词，按先后。文件坏了抛 LocalizedError，不当成空词典 */
+    list: () => ({ items: read() }),
+    createDefault() {
+      const items = read();
+      const names = new Set(items.map((book) => termKey(book.name)));
+      let name = "我的词条";
+      for (let n = 2; names.has(termKey(name)); n++) name = `我的词条 ${n}`;
+      const book = newBook(name);
+      items.push(book);
+      write(items);
+      return book.id;
+    },
+    change(input) {
+      const { action, id } = input;
+      const items = read();
+      const book = items.find((item) => item.id === id);
+      if (!book && (action !== "save" || id !== undefined)) throw new Error("找不到该专有词典");
+      if (action === "save") {
+        const name = typeof input.name === "string" && normalizeTerm(input.name);
+        if (!name) throw new Error("请填写词典名称");
+        if (items.some((item) => item !== book && termKey(item.name) === termKey(name)))
+          throw new Error("与已有专有词典重名，请换个名称");
+        if (book) book.name = name;
+        else items.push(newBook(name));
+      } else if (action === "delete") {
+        items.splice(items.indexOf(book), 1);
+      } else if (action === "saveEntry") {
+        saveEntry(book, input);
+      } else if (action === "deleteEntry") {
+        const entry = findEntry(book, input.previous);
+        book.entries.splice(book.entries.indexOf(entry), 1);
+      } else throw new Error("无效的专有词典操作");
+      write(items);
+      return { items };
+    },
+    addCorrection(id, { standard, misheard }) {
+      const items = read();
+      const book = items.find((item) => item.id === id);
+      if (!book) throw new Error("找不到该专有词典");
+      const existing = book.entries.find((entry) => termKey(entry.standard) === termKey(standard));
+      if (existing?.misheard.some((term) => termKey(term) === termKey(misheard))) return;
+      saveEntry(book, {
+        previous: existing?.standard,
+        standard: existing?.standard ?? standard,
+        misheard: [...(existing?.misheard ?? []), misheard],
+      });
+      write(items);
+    },
+    forDictation: (ids) => mergedEntries(dictionariesForDictation(read(), ids)),
+    terms: () => mergedEntries(read()).map(standardOf),
+
+    /** 加一个词，放在最前面。@returns 规整后的写法 */
+    add(raw) {
+      const { items, book } = firstBook();
+      const term = saveEntry(book, { standard: raw });
+      write(items);
+      return term;
+    },
+
+    update(previous, raw) {
+      const { items, book } = firstBook();
+      const term = saveEntry(book, { previous, standard: raw });
+      write(items);
+      return term;
+    },
+
+    /**
+     * 删掉这几个词（大小写不论）
+     * @returns {{ removed: number, missing: string[] }} 删了几个；哪些本来就不在词典里（原样）
+     */
+    remove(list) {
+      const { items, book } = firstBook();
+      const terms = book.entries.map(standardOf);
+      const present = new Set(terms.map(termKey));
+      const missing = list.filter((term) => !present.has(termKey(normalizeTerm(term))));
+      const gone = new Set(list.map((term) => termKey(normalizeTerm(term))));
+      const kept = book.entries.filter(({ standard }) => !gone.has(termKey(standard)));
+      book.entries = kept;
+      if (kept.length !== terms.length) write(items);
+      return { removed: terms.length - kept.length, missing };
+    },
+
+    /**
+     * 导入前先看看：文件里有哪些词能加，已在词典里的、文件里自己重复的、无效的各几个，词典还能放几个
+     * @param {string} text 导入的文件内容（一列的 CSV，或一行一个词）
+     */
+    preview(text) {
+      const terms = firstBook().book.entries.map(standardOf);
+      const parsed = parseTermList(text);
+      const fresh = parsed.terms.filter((term) => indexOf(terms, term) === -1);
+      return {
+        terms: fresh,
+        existing: parsed.terms.length - fresh.length,
+        duplicates: parsed.duplicates,
+        invalid: parsed.invalid,
+        room: roomOf(terms),
+      };
+    },
+
+    /**
+     * 导入预览过的词，按给的先后加在最前面。这期间又有了的跳过；放不下就整批不导，说清还能加几个
+     * @param {readonly string[]} list
+     * @returns {number} 加了几个
+     */
+    importTerms(list) {
+      const { items, book } = firstBook();
+      const terms = book.entries.map(standardOf);
+      const seen = new Set(terms.map(termKey));
+      const fresh = [];
+      for (const raw of list) {
+        const term = checked(raw);
+        if (seen.has(termKey(term))) continue;
+        seen.add(termKey(term));
+        fresh.push(term);
+      }
+      if (fresh.length > roomOf(terms)) {
+        throw new LocalizedError(
+          msg("vocabulary.tooMany", { max: MAX_TERMS, room: roomOf(terms), count: fresh.length }),
+        );
+      }
+      if (fresh.length > 0) {
+        book.entries.unshift(...fresh.map((standard) => ({ standard, misheard: [] })));
+        write(items);
+      }
+      return fresh.length;
+    },
+  };
+}
+
+/**
+ * 读要导入的文件：最多读 MAX_IMPORT_BYTES，多了就停（管道、命名管道没有大小，不能只看 stat），按编码解成文字。
+ * 读不出、太大、不是文本都抛 LocalizedError，说清是哪个文件
+ * @param {string} path
+ * @returns {Promise<string>}
+ */
+export async function readImportFile(path) {
+  const chunks = [];
+  let total = 0;
+  try {
+    for await (const chunk of createReadStream(path, { highWaterMark: 64 * 1024 })) {
+      total += chunk.length;
+      if (total > MAX_IMPORT_BYTES) {
+        throw new LocalizedError(msg("vocabulary.fileTooLarge", { max: MAX_IMPORT_BYTES / 1024 / 1024 }));
+      }
+      chunks.push(chunk);
+    }
+  } catch (error) {
+    if (error instanceof LocalizedError) throw error;
+    throw new LocalizedError(msg("vocabulary.importUnreadable", { file: path, reason: fileReason(error) }), {
+      cause: error,
+    });
+  }
+  const text = decodeImport(Buffer.concat(chunks));
+  if (text === null) throw new LocalizedError(msg("vocabulary.notText", { file: path }));
+  return text;
+}

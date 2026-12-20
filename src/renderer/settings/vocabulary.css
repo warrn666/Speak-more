@@ -1,0 +1,105 @@
+#vocabulary header .primary {
+  height: var(--control-lg);
+  padding-inline: var(--space-6);
+}
+#vocabulary h1,
+.entry-row {
+  overflow-wrap: anywhere;
+}
+#vocabulary-hint {
+  margin: var(--space-2) 0 var(--space-6);
+}
+#vocabulary-error:not(:empty) {
+  margin-bottom: var(--space-4);
+}
+#back-books {
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-8)) 0 var(--space-2) -0.25rem;
+  height: var(--control-md);
+}
+#back-books:hover {
+  color: var(--primary);
+}
+.vocabulary-empty {
+  padding: var(--space-12) 0;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: var(--space-2);
+}
+.vocabulary-empty .style-icon {
+  margin-bottom: var(--space-2);
+}
+.entry-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 8rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
+.entry-row + .entry-row {
+  border-top: 1px solid var(--line);
+}
+.entry-row .style-actions {
+  justify-self: end;
+}
+#vocabulary-dialog {
+  color: var(--ink);
+  background: var(--surface-solid);
+  border: none;
+  border-radius: var(--radius-card);
+  box-shadow: var(--edge), var(--shadow-popover);
+  padding: var(--space-6);
+  width: min(28rem, 100% - 2rem);
+  max-height: calc(100dvh - 2rem);
+}
+#vocabulary-dialog::backdrop {
+  background: rgb(0 0 0 / 25%);
+}
+#vocabulary-dialog label,
+#variants > .row {
+  display: flex;
+  margin: var(--space-4) 0 var(--space-2);
+  font-weight: var(--weight-semibold);
+}
+#variants small {
+  font-weight: var(--weight-regular);
+}
+#variant-list .row {
+  margin-bottom: var(--space-2);
+}
+#vocabulary-edit-error:not(:empty),
+#vocabulary-dialog footer {
+  margin-top: var(--space-4);
+}
+@media (max-width: 56rem) {
+  #back-books {
+    margin-top: 0;
+  }
+  nav {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 40rem) {
+  nav .nav-item {
+    flex-basis: 50%;
+  }
+  #vocabulary header .primary {
+    padding-inline: var(--space-4);
+  }
+  #vocabulary .style-actions {
+    grid-column: 1 / -1;
+  }
+  .entry-row {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--space-2);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #vocabulary-dialog[open] {
+    animation: appear var(--dur-base) var(--ease-out);
+  }
+}

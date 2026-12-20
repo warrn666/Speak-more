@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SpeakMore
+GenericName=Voice Dictation
+GenericName[zh_CN]=语音输入
+Exec=/usr/bin/speakmore --desktop
+Icon=io.github.warrn666.VoiceInput
+Terminal=false
+Categories=Utility;Accessibility;

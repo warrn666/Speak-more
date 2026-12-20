@@ -1,0 +1,123 @@
+.scene-book {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-4);
+}
+#scene-books p {
+  padding: var(--space-4) 0;
+}
+#scenes .primary {
+  height: var(--control-lg);
+  padding-inline: var(--space-6);
+}
+#scenes header + p,
+#scenes h2 + p {
+  margin: var(--space-2) 0 var(--space-4);
+}
+#scenes h2,
+#scene-rows {
+  margin-top: var(--space-6);
+}
+.scene-badge {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  font-size: var(--text-micro);
+  font-weight: var(--weight-medium);
+  color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 10%, transparent);
+  border-radius: var(--radius-full);
+}
+#back-scenes {
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+  height: var(--control-md);
+  gap: var(--space-1);
+  margin: calc(-1 * var(--space-8)) 0 var(--space-2) -0.25rem;
+}
+#back-scenes:hover {
+  color: var(--primary);
+}
+#scene-editor header,
+#scene-edit-error:not(:empty) {
+  margin-bottom: var(--space-4);
+}
+#scene-fields .row,
+.scene-book,
+#attach-book {
+  padding: var(--space-3) 0;
+  font-weight: var(--weight-medium);
+}
+#scene-fields .row + .row,
+.scene-book + .scene-book,
+#attach-book {
+  border-top: 1px solid var(--line);
+}
+#scene-fields :is(#scene-name, .select) {
+  width: 60%;
+}
+.scene-book strong {
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-semibold);
+}
+.scene-collection {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  color: var(--ink-2);
+}
+.scene-collection input {
+  accent-color: var(--primary);
+  margin: 0;
+  cursor: pointer;
+  width: 1rem;
+  height: 1rem;
+}
+.scene-collection:has(:checked) {
+  color: var(--primary);
+}
+#attach-book .select {
+  width: 60%;
+}
+@media (max-width: 56rem) {
+  #back-scenes {
+    margin-top: 0;
+  }
+}
+@media (max-width: 40rem) {
+  nav #scene-nav,
+  nav #style-nav,
+  nav #vocabulary-nav {
+    flex-basis: 33%;
+  }
+  .scene-book {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-2);
+    padding-block: var(--space-2);
+    row-gap: var(--space-1);
+  }
+  #scene-editor h2 {
+    margin-top: var(--space-4);
+  }
+  #scene-editor h2 + p {
+    margin-bottom: var(--space-2);
+  }
+  #scenes .primary {
+    padding-inline: var(--space-4);
+  }
+  #scenes .style-actions {
+    grid-column: 1 / -1;
+  }
+  #scenes .button:not(.primary) {
+    padding-inline: var(--space-3);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #scene-editor:not([hidden]),
+  #scene-list:not([hidden]) {
+    animation: appear var(--dur-base) var(--ease-out);
+  }
+}

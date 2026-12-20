@@ -1,0 +1,116 @@
+.correction-panel {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-block);
+  background: color-mix(in oklab, var(--primary) 6%, transparent);
+}
+.correction-panel textarea {
+  width: 100%;
+  min-height: 4rem;
+  resize: vertical;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  background: var(--surface-solid);
+  box-shadow: var(--ring);
+  font: inherit;
+  color: inherit;
+}
+.correction-panel .row {
+  margin: 0;
+  min-height: auto;
+}
+.correction-status {
+  margin-top: var(--space-3);
+  color: var(--ok);
+}
+.correction-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.correction-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.correction-pair span {
+  color: var(--ink-2);
+}
+.correction-pair span:first-child {
+  text-align: right;
+}
+.correction-panel .correction-pair {
+  font-size: var(--text-title);
+}
+.correction-panel strong {
+  font-weight: var(--weight-semibold);
+}
+.correction-pair strong {
+  color: var(--primary);
+}
+#pending header {
+  margin-top: var(--space-8);
+}
+#pending p {
+  margin-top: var(--space-2);
+}
+#pending .style-panel,
+#pending-error:not(:empty),
+.recent-row [role="alert"]:not(:empty) {
+  margin-top: var(--space-4);
+}
+#pending .style-panel p {
+  padding-block: var(--space-4);
+}
+.pending-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  align-items: end;
+}
+.pending-row label {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.pending-row .select {
+  width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pending-row + .pending-row,
+.correction-pair + .correction-pair {
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 48rem) {
+  .pending-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 40rem) {
+  .correction-panel {
+    padding: var(--space-3);
+  }
+  .correction-actions {
+    gap: var(--space-1);
+  }
+  .correction-actions .button {
+    padding-inline: var(--space-3);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pending:not([hidden]),
+  .correction-panel,
+  .correction-pair,
+  .correction-status {
+    animation: appear var(--dur-base) var(--ease-out);
+  }
+}

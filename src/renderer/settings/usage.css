@@ -1,0 +1,103 @@
+#usage > p {
+  margin-top: var(--space-2);
+}
+#usage-report,
+#usage-empty {
+  margin-top: var(--space-4);
+}
+#usage-empty {
+  padding-inline: var(--space-4);
+}
+#usage-report p {
+  margin-top: var(--space-3);
+  font-size: var(--text-micro);
+}
+#usage table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+#usage th,
+#usage td {
+  text-align: left;
+  padding: var(--space-4) var(--space-2);
+  overflow-wrap: anywhere;
+}
+#usage th:first-child {
+  width: 31%;
+  padding-left: 0;
+}
+#usage tr > :last-child {
+  width: 8rem;
+  text-align: right;
+  padding-right: 0;
+}
+#usage thead th {
+  font-size: var(--text-micro);
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+}
+#usage tbody tr {
+  border-top: 1px solid var(--line);
+}
+#usage strong {
+  font-weight: var(--weight-semibold);
+}
+#usage small {
+  display: block;
+  margin-top: var(--space-1);
+  font-weight: var(--weight-regular);
+}
+#usage td div + div {
+  margin-top: var(--space-2);
+}
+@media (max-width: 40rem) {
+  #usage thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  #usage table,
+  #usage tbody {
+    display: block;
+  }
+  #usage tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    padding-block: var(--space-4);
+  }
+  #usage tbody tr:first-child {
+    border-top: none;
+  }
+  #usage th,
+  #usage td {
+    padding: 0;
+  }
+  #usage th:first-child,
+  #usage tr > :last-child {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  #usage td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-2);
+    font-size: var(--text-micro);
+    margin-bottom: var(--space-1);
+  }
+  #usage td:last-child {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
+  #usage td:last-child::before {
+    content: "本月等待时间中位数";
+    margin: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #usage:not([hidden]) {
+    animation: appear var(--dur-base) var(--ease-out);
+  }
+}

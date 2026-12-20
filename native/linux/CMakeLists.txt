@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.21)
+project(key-helper LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../build")
+
+find_package(Qt6 6.5 REQUIRED COMPONENTS Gui DBus Quick Widgets)
+find_package(LayerShellQt 6.6 REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
+pkg_check_modules(EI REQUIRED IMPORTED_TARGET libei-1.0>=1.6)
+pkg_check_modules(SECRET REQUIRED IMPORTED_TARGET libsecret-1)
+pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
+set(SPEAKMORE_APP_ID "io.github.warrn666.VoiceInput" CACHE STRING "Desktop file ID without .desktop")
+qt_add_executable(key-helper main.cpp follow-mode.cpp keyboard.cpp bar.cpp tray.cpp notifications.cpp recorder.cpp paste.cpp portal.cpp shortcuts.cpp secrets.cpp selection.cpp)
+qt_add_resources(key-helper bar PREFIX / FILES Bar.qml)
+qt_add_resources(key-helper tray PREFIX / BASE ../../assets FILES ../../assets/tray.svg)
+target_compile_definitions(key-helper PRIVATE SPEAKMORE_APP_ID="${SPEAKMORE_APP_ID}")
+target_link_libraries(key-helper PRIVATE Qt6::Gui Qt6::DBus Qt6::Quick Qt6::Widgets LayerShellQt::Interface
+    PkgConfig::WAYLAND PkgConfig::PIPEWIRE PkgConfig::EI PkgConfig::SECRET)

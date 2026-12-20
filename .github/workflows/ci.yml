@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 检查（Fedora 44）
+    runs-on: ubuntu-latest
+    container: fedora:44
+    env:
+      TMPDIR: /tmp
+    timeout-minutes: 40
+    # 同一个 PR 又推了新的提交：旧的那次不用跑完
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - name: 安装检出和缓存工具
+        run: dnf -y install git-core tar gzip zstd
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      # 对应 packaging/rpm/speakmore.spec 的 BuildRequires，版本下限由 CMake 检查。
+      - name: 安装 Linux 小帮手构建依赖
+        run: |
+          dnf -y install cmake gcc-c++ make kernel-headers systemd-rpm-macros desktop-file-utils \
+            qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
+            pkgconf-pkg-config wayland-devel pipewire-devel libei-devel libsecret-devel
+      - name: 安装 Linux 小帮手运行和无头测试依赖
+        run: |
+          dnf -y install qt6-qtwayland qt6-qtsvg \
+            dbus-daemon glib2 gnome-keyring python3-gobject \
+            xorg-x11-server-Xvfb xorg-x11-xauth util-linux
+      - run: npm ci
+      # gnome-keyring-daemon 以 root 运行时在容器里丢不掉进程权能，会直接退出，钥匙串测试就起不来。
+      # 用普通用户跑检查，和桌面上的实际情况一致。
+      - name: 以普通用户运行检查
+        run: |
+          useradd -m tester
+          chown -R tester: .
+          setpriv --reuid=tester --regid=tester --init-groups \
+            env HOME=/home/tester PATH="$PATH" TMPDIR=/tmp npm run check
