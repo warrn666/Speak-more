@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { EventEmitter, once } from "node:events";
+import { join } from "node:path";
 import { test } from "node:test";
-import { startHelper } from "../../src/app/helper.mjs";
+import { launchHelper, startHelper } from "../../src/app/helper.mjs";
 
 // 用一小段 Node 脚本冒充原生小帮手：启动时报 ready 和一次绑定按下，收到 paste 就按文字内容决定怎么回；
 const FAKE_HELPER = `
@@ -148,4 +150,30 @@ test("取选区与粘贴共用请求编号，小帮手退出时未完成的选�
   const pending = helper.selection();
   await assert.rejects(helper.paste("退出"));
   assert.equal((await pending).reason, "gone");
+});
+
+test("Windows 启动随包小帮手时隐藏控制台，保留独立的 PCM 通道", async (t) => {
+  const started = [];
+  const helper = launchHelper(
+    {},
+    {
+      platform: "win32",
+      packageDir: "Speak More",
+      spawn(command, args, options) {
+        started.push({ command, args, hide: options.windowsHide, stdio: options.stdio });
+        return spawn(process.execPath, ["-e", FAKE_HELPER], options);
+      },
+      log: { warn() {}, error() {} },
+      onEvent() {},
+    },
+  );
+  t.after(() => helper.stop());
+  assert.deepEqual(started, [
+    {
+      command: join("Speak More", "build", "key-helper.exe"),
+      args: [],
+      hide: true,
+      stdio: ["pipe", "pipe", "pipe", "pipe"],
+    },
+  ]);
 });

@@ -25,12 +25,16 @@ for (const stream of [process.stdout, process.stderr]) {
   });
 }
 
-if (process.platform === "linux" && process.argv[2] === "--desktop") {
-  const { startFromMenu } = await import("../src/app/linux-service.mjs");
-  startFromMenu();
-} else {
+async function run(args) {
   const { main } = await import("../src/cli/main.mjs");
-  process.exitCode = await main(process.argv.slice(2));
+  return main(args);
+}
+
+if (process.argv[2] === "--desktop") {
+  const { startFromMenu } = await import("../src/app/desktop-service.mjs");
+  process.exitCode = await startFromMenu({ start: () => run(["start"]) });
+} else {
+  process.exitCode = await run(process.argv.slice(2));
 }
 
 /**

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { NotRunningError, requestControl, TimeoutError } from "./control.mjs";
 import { LocalizedError, msg } from "./i18n/index.mjs";
+import { isWindows } from "./platform.mjs";
 
 // 通过数据目录对应的控制通道查询和停止主进程。先请它退出，不退再结束进程。
 
@@ -13,7 +14,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export function commandOfProcess(pid) {
   try {
-    if (process.platform === "win32") {
+    if (isWindows()) {
       const script = `(Get-Process -Id ${Number(pid)} -ErrorAction Stop).Path`;
       const path = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], {
         encoding: "utf8",

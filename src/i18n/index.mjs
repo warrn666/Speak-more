@@ -1,3 +1,4 @@
+import { hostPlatform, isWindows } from "../platform.mjs";
 import en from "./locales/en.mjs";
 import zhCN from "./locales/zh-CN.mjs";
 import zhTW from "./locales/zh-TW.mjs";
@@ -89,11 +90,11 @@ export function localesFromEnv(env) {
  */
 export function terminalLocales(
   env,
-  { platform = process.platform, systemLocale = () => Intl.DateTimeFormat().resolvedOptions().locale } = {},
+  { platform = hostPlatform, systemLocale = () => Intl.DateTimeFormat().resolvedOptions().locale } = {},
 ) {
   // 设了就照它（C、POSIX 这种说的是"不分语言"，用英文）；Windows 上一个都没设时才看系统
   const said = LOCALE_VARIABLES.some((name) => env[name]?.trim());
-  if (said || platform !== "win32") return localesFromEnv(env);
+  if (said || !isWindows(platform)) return localesFromEnv(env);
   return [systemLocale()];
 }
 
