@@ -32,7 +32,7 @@ export async function transcriber(args, io) {
     yes: { type: "boolean", short: "y", default: false },
   });
   const [first, second, ...extra] = positionals;
-  const install = localAsrInstallCommand(io.packageDir);
+  const install = io.t.text(localAsrInstallCommand(io.packageDir));
   function selection(value) {
     const changes = checked(io, {
       transcriber: value,

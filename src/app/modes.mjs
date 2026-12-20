@@ -98,7 +98,7 @@ export function createModeSwitch({ service, keys, models, settingsFile, env, log
         const route = routeOf(settings);
         if (usesLocalModel(route)) {
           const install = localAsrInstallCommand();
-          if (install) throw new Error(install);
+          if (install) throw new LocalizedError(install);
           if (!models.isInstalled(route.transcriber)) throw new Error("请先下载所选的本机转写模型");
         }
         const selected = keyVendorsOf(route).map(({ id }) => id);

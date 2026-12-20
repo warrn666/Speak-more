@@ -1,3 +1,4 @@
+import { msg } from "../i18n/index.mjs";
 import { saveAutostart } from "../storage/settings.mjs";
 import { loginService } from "./desktop-service.mjs";
 
@@ -20,7 +21,7 @@ export function createAutostart(file, firstRun, options) {
     try {
       enabled = await service.read();
     } catch {
-      error = "无法读取登录时启动状态";
+      error = msg("autostart.readFailed");
     }
   }
 

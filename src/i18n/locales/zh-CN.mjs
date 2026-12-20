@@ -107,6 +107,16 @@ export default {
     failed: "纠正失败，请重试",
     saveFailed: "纠错未保存，请重试",
   },
+  autostart: {
+    readFailed: "无法读取登录时启动状态",
+    launchAgent: "登录时启动设置失败，请检查 LaunchAgent",
+    windows: "登录时启动设置失败，请检查 Windows 登录启动项",
+    systemd: "登录时启动设置失败，请检查 systemd 用户服务",
+  },
+  clipboard: {
+    copied: "文字已复制，请手动粘贴",
+    copyFailed: "未能复制，请从最近听写取回文字",
+  },
   targetWindow: {
     copied: "未能确认写回，文字已复制，请手动粘贴",
     copyFailed: "未能确认写回或复制，请从最近听写取回文字",
@@ -304,6 +314,8 @@ export default {
     "traditional-tw": "繁体（台湾）",
   },
   localModels: {
+    unsupportedPlatform: "本机转写暂不支持 {platform}-{arch}",
+    missingRuntime: "缺少本机转写运行库 @transcribe-cpp/{name}，请重新安装 {product}",
     tags: {
       "apple-silicon": "适合 Apple 芯片",
       "windows-x64": "适合 Windows",
@@ -474,6 +486,8 @@ export default {
       instructions:
         '请从当前项目的源码和文档中找出听写时容易听错的专有名词、产品名和术语，按项目中的标准写法去重，保留大小写和标点。只输出一本 SpeakMore 专有词典的 JSON，格式标识 format 为 "speakmore-dictionary"，版本号 version 为 1。entries 中每个词条的 standard 是标准写法，misheard 是常被听成的写法组成的字符串数组，没有把握时用空数组。最多 5000 个词条，每种写法最多 50 个字符。不要包含命中数据、密钥或个人信息。示例如下',
     },
+    defaultBookHint: "不挂词典时，保存后会新建「{name}」作为收录词典。",
+    noTranscription: "当前转写模型不收词表，只在润色时按相关性发送词条",
     relevance: {
       byAdded: "按添加时间",
       byHits: "按命中次数",
@@ -496,6 +510,7 @@ export default {
     duplicate: "“{term}”已在词典中",
     full: "词典最多 {max} 个词，已满",
     tooMany: "专有词典最多 {max} 个词条",
+    invalidSort: "无效的词条排序方式",
     invalidName: "词典名称为空或与已有词典重名",
     previewAgain: "文件或词典已变动，请重新预览",
     noEntries: "文件中没有有效词条",
@@ -553,6 +568,8 @@ export default {
                                 导出一本专有词典为 JSON，默认第一本，省略文件则输出到终端
   speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes]
                                 预览 JSON、CSV 或每行一词的文本，确认后覆盖第一本或指定词典，也可新建。--yes 跳过确认
+  speakmore dict restore [--book <名称>] [--yes]
+                                恢复第一本或指定词典上次导入前的词条和命中数据。备份只能恢复一次，--yes 跳过确认
   speakmore usage [--json]      用量、token 和模型等待时间
   speakmore transcriber [<模型>]
                                 查看或切换转写模型
@@ -822,7 +839,7 @@ speakmore help     全部命令`,
     },
     dict: {
       usage:
-        "用法：speakmore dict [--json] | speakmore dict add|remove <词>… | speakmore dict export [<文件>] [--book <名称>] | speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes]",
+        "用法：speakmore dict [--json] | speakmore dict add|remove <词>… | speakmore dict export [<文件>] [--book <名称>] | speakmore dict import <文件> [--book <名称> | --new <名称>] [--yes] | speakmore dict restore [--book <名称>] [--yes]",
       empty: "词典是空的。加词：speakmore dict add <词>…",
       header: "词典里有 {count} 个词（{file}，只存在本机）：",
       added: "已添加：{term}",
@@ -834,6 +851,10 @@ speakmore help     全部命令`,
       preview: "新增 {added} · 删除 {deleted} · 改动 {changed} · 重复 {duplicates} · 无效 {invalid}",
       lines: "无效行号 {numbers}",
       indices: "无效词条序号 {numbers}",
+      restoreNeedsConfirm: "非交互恢复需要 --yes",
+      confirmRestore: "确认恢复「{name}」上次导入前的词条和命中数据？恢复后备份将失效。[y/N] ",
+      restoreCancelled: "已取消恢复",
+      restored: "已恢复「{name}」",
       needsConfirm: "非交互导入需要 --yes",
       confirm: "确认导入？[y/N] ",
       cancelled: "已取消导入",

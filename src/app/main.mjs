@@ -414,9 +414,7 @@ const delivery = createDelivery({
       : { ok: false };
     const message = locked
       ? t(result.ok ? "targetWindow.copied" : "targetWindow.copyFailed")
-      : result.ok
-        ? "文字已复制，请手动粘贴"
-        : "未能复制，请从最近听写取回文字";
+      : t(result.ok ? "clipboard.copied" : "clipboard.copyFailed");
     if (capabilities?.notifications.available) helper.send({ cmd: "notify", message });
     return message;
   },

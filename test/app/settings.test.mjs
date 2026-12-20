@@ -1680,6 +1680,26 @@ test("专有词典生效状态按当前场景共用转写预算，切换模型�
   assert.deepEqual(await status(), [false, true, true]);
 });
 
+test("转写模型不收词表时专有词典说明仅在润色时按相关性送，切回支持的模型后撤下说明", async (t) => {
+  const app = await boot(t, { initialConfig: { "vocabulary.json": ["Claude"] } });
+  const call = await session(app.opened()[0]);
+  const books = settingsAction(call, "vocabulary");
+  assert.equal((await call({ settings: { transcriber: "bailian/other" } })).status, 200);
+  const result = await books("list");
+  assert.match(result.transcriptionHint, /当前转写模型不收词表.*润色.*相关/);
+  assert.equal(result.items[0].entries[0].alwaysSent, false);
+  assert.equal((await call({ settings: { transcriber: "bailian/qwen3-asr-flash" } })).status, 200);
+  assert.equal((await books("list")).transcriptionHint, "");
+});
+
+test("无效的词条排序方式用设置页语言报错", async (t) => {
+  const books = await dictionaryApi(
+    await boot(t, { variables: { SPEAKMORE_LANGUAGE: "en", BAILIAN_API_KEY: "test" } }),
+  );
+  const { error } = await books("sort", { sort: "invalid" }, 400);
+  assert.match(error, /invalid.*sort/i);
+});
+
 test("专有词典默认按添加时间，按命中次数的选择在重启后保留，切回添加时间后重新打开仍生效", {
   timeout: 8000,
 }, async (t) => {
@@ -1767,6 +1787,26 @@ test("设置页预览大文件、确认覆盖、导出单本、恢复和新建�
   assert.equal(items[1].name, "项目");
   assert.deepEqual(await books("export", { id: items[1].id }), exported);
   await books("previewImport", { ...input, file: Buffer.from([0, 1]).toString("base64") }, 400);
+});
+
+test("命令行按名称恢复设置页的备份，非交互须 --yes，恢复后设置页不能重复恢复", async (t) => {
+  const app = await boot(t, { initialConfig: { "vocabulary.json": ["第一本"] } });
+  const books = await dictionaryApi(app);
+  const { id } = (await books("save", { name: "团队" })).items[1];
+  await books("saveEntry", { id, standard: "旧词" });
+  const input = { id, filename: "words.csv", file: Buffer.from("新词").toString("base64") };
+  const { revision } = await books("previewImport", input);
+  await books("import", { ...input, revision });
+  await assert.rejects(app.cli("dict", "restore", "--book", "团队"), (e) => e.code === 2 && /--yes/.test(e.stderr));
+  assert.equal((await books("list")).items[1].entries[0].standard, "新词");
+  assert.match(await app.cli("dict", "restore", "--book", "团队", "--yes"), /已恢复.*团队/);
+  const { items } = await books("list");
+  assert.deepEqual(
+    items.map((book) => book.entries[0].standard),
+    ["第一本", "旧词"],
+  );
+  assert.equal(items[1].canRestore, false);
+  await books("restore", { id }, 400);
 });
 
 test("命令行导出指定词典，导入先预览，非交互须 --yes，覆盖与新建结果在设置页可见", async (t) => {

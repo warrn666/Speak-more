@@ -1,6 +1,8 @@
 // 词典里的词：怎么规整、怎么算重复、导入的文件怎么拆。存在哪由 storage/vocabulary.mjs 管，
 // 每个模型收多少、怎么收由 support.mjs 管。这里不碰文件和网络，主进程、命令行、页面都能直接用。
 
+export const DEFAULT_BOOK_NAME = "我的词条";
+
 /** 一个词最多几个字（按码点算）。再长就不是一个词了，各家的热词也收不下（百炼一个中文热词最多 15 字） */
 export const MAX_TERM_LENGTH = 50;
 

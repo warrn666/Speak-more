@@ -21,7 +21,9 @@ async function updateVocabulary(action, params = {}, bookId) {
   const editing = vocabularyDialog.open;
   const importing = importDialog.open;
   await perform(importing ? "import-error" : editing ? "vocabulary-edit-error" : "vocabulary-error", async () => {
-    const { items, activeBooks, sort } = await request({ vocabulary: { action, ...params } });
+    const { items, activeBooks, sort, transcriptionHint } = await request({ vocabulary: { action, ...params } });
+    $("vocabulary-transcription").textContent = transcriptionHint;
+    $("vocabulary-transcription").hidden = !transcriptionHint;
     if (editing) vocabularyDialog.close();
     if (importing) importDialog.close();
     vocabularySort.querySelector(`[value=${sort}]`).checked = true;

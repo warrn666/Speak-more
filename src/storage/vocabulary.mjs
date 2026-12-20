@@ -5,6 +5,7 @@ import { LocalizedError, msg } from "../i18n/index.mjs";
 import { hostPlatform, isWindows } from "../platform.mjs";
 import { fitTerms } from "../vocabulary/support.mjs";
 import {
+  DEFAULT_BOOK_NAME,
   decodeImport,
   dictionaryFile,
   MAX_IMPORT_BYTES,
@@ -18,7 +19,7 @@ import {
 import { restrictToOwner } from "./owner-only.mjs";
 
 // 新词条排在每本词典最前面。每次操作重新读，命令行和设置页共用一份数据。
-const newBook = (name = "我的词条") => ({ id: crypto.randomUUID(), name, entries: [] });
+const newBook = (name = DEFAULT_BOOK_NAME) => ({ id: crypto.randomUUID(), name, entries: [] });
 const standardOf = (entry) => entry.standard;
 
 /** Windows 上目标文件正被别的程序开着（杀毒软件扫描、搜索索引）时换不上，报的是这几种，过一会儿就好 */
@@ -287,7 +288,11 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run,
     for (const entry of entries) {
       const old = previous.get(termKey(entry.standard));
       if (!old) added++;
-      else if (old.standard !== entry.standard || JSON.stringify(old.misheard) !== JSON.stringify(entry.misheard))
+      else if (
+        old.standard !== entry.standard ||
+        !new Set(old.misheard).isSubsetOf(new Set(entry.misheard)) ||
+        old.misheard.length !== entry.misheard.length
+      )
         changed++;
     }
     const deleted = previous.size - (entries.length - added);
@@ -332,8 +337,8 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run,
     createDefault() {
       const items = read();
       const names = new Set(items.map((book) => termKey(book.name)));
-      let name = "我的词条";
-      for (let n = 2; names.has(termKey(name)); n++) name = `我的词条 ${n}`;
+      let name = DEFAULT_BOOK_NAME;
+      for (let n = 2; names.has(termKey(name)); n++) name = `${DEFAULT_BOOK_NAME} ${n}`;
       const book = newBook(name);
       items.push(book);
       write(items);
@@ -440,10 +445,10 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run,
       // 旧词条与新词条用同一次原子替换落盘，备份沿用词典文件的权限。
       if (input.id === undefined) items.push(book);
       else book.backup = book.entries;
-      const existing = new Map(book.entries.map((entry) => [entry.standard, entry]));
+      const existing = new Map(book.entries.map((entry) => [termKey(entry.standard), entry]));
       const now = Date.now();
       book.entries = preview.entries.map((entry) => ({
-        ...(existing.get(entry.standard) ?? { addedAt: now }),
+        ...(existing.get(termKey(entry.standard)) ?? { addedAt: now }),
         ...entry,
       }));
       write(items);

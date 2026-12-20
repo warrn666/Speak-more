@@ -79,6 +79,17 @@ test("小帮手只能复制时第二次热键结束，成品放进剪贴板并�
   assert.match(app.commands.find((c) => c.cmd === "notify")?.message, /已复制.*粘贴/);
 });
 
+test("未锁定窗口时，手动粘贴通知跟随界面语言", async (t) => {
+  const app = await boot(t, {
+    paste: "clipboard",
+    variables: { BAILIAN_API_KEY: "bl-good", SPEAKMORE_LANGUAGE: "en" },
+  });
+  app.tap();
+  await app.until("bar", "recording");
+  app.tap();
+  assert.match((await app.until("notify")).message, /text copied.*paste.*manually/i);
+});
+
 test("命令行 toggle 经控制通道开始、结束听写，status 显示当前阶段和能力", async (t) => {
   const app = await boot(t);
   await app.cli("toggle");

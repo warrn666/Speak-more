@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join, resolve, win32 } from "node:path";
 import { promisify } from "node:util";
 import manifest from "../../package.json" with { type: "json" };
+import { msg } from "../i18n/index.mjs";
 import { hostPlatform } from "../platform.mjs";
 import { resolvePaths } from "../storage/paths.mjs";
 
@@ -17,7 +18,7 @@ function launchAgent(home, execPath, packageDir) {
   const log = xml(resolvePaths({}, home, "darwin").logFile);
   // 只改下次登录的启动项，不在切换设置时重启或卸载当前会话。
   return {
-    failure: "登录时启动设置失败，请检查 LaunchAgent",
+    failure: msg("autostart.launchAgent"),
     async read() {
       try {
         return (await stat(file)).isFile();
@@ -56,7 +57,7 @@ function windowsRun(execPath, packageDir, run) {
   const options = { timeout: 3000, windowsHide: true };
   const reg = (action, ...args) => run("reg.exe", [action, key, "/v", manifest.productName, ...args], options);
   return {
-    failure: "登录时启动设置失败，请检查 Windows 登录启动项",
+    failure: msg("autostart.windows"),
     async read() {
       try {
         await reg("query");
@@ -83,7 +84,7 @@ export function loginService({
   if (platform === "win32") return windowsRun(execPath, packageDir, run);
   const systemctl = (action) => run("systemctl", ["--user", action, unit], { timeout: 3000 });
   return {
-    failure: "登录时启动设置失败，请检查 systemd 用户服务",
+    failure: msg("autostart.systemd"),
     async read() {
       try {
         await systemctl("is-enabled");

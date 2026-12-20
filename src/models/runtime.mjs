@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import manifest from "../../package.json" with { type: "json" };
+import { msg } from "../i18n/index.mjs";
 import { hostPlatform } from "../platform.mjs";
 import { recommendedTranscriber } from "./catalog.mjs";
 
@@ -20,14 +21,14 @@ export function localAsrInstallation(
   { platform = hostPlatform, arch = process.arch } = {},
 ) {
   const bundle = bundles[`${platform}-${arch}`];
-  if (!bundle) return { install: `本机转写暂不支持 ${platform}-${arch}`, installIsCommand: false };
+  if (!bundle) return { install: msg("localModels.unsupportedPlatform", { platform, arch }), installIsCommand: false };
   const [name, ...files] = bundle;
   const dir = join(packageDir, "node_modules/@transcribe-cpp", name);
   if (files.every((file) => existsSync(join(dir, file)))) return { install: null };
   return platform === "linux"
     ? { install: `sudo dnf install ${manifest.name}-local-asr` }
     : {
-        install: `缺少本机转写运行库 @transcribe-cpp/${name}，请重新安装 ${manifest.productName}`,
+        install: msg("localModels.missingRuntime", { name, product: manifest.productName }),
         installIsCommand: false,
       };
 }

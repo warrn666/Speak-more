@@ -233,6 +233,16 @@ export default {
     "failed": "糾正失敗，請重試",
     "saveFailed": "糾錯未儲存，請重試"
   },
+  "autostart": {
+    "readFailed": "無法讀取登入時啟動狀態",
+    "launchAgent": "登入時啟動設定失敗，請檢查 LaunchAgent",
+    "windows": "登入時啟動設定失敗，請檢查 Windows 登入啟動項",
+    "systemd": "登入時啟動設定失敗，請檢查 systemd 使用者服務"
+  },
+  "clipboard": {
+    "copied": "文字已複製，請手動貼上",
+    "copyFailed": "未能複製，請從最近聽寫取回文字"
+  },
   "targetWindow": {
     "copied": "未能確認寫回，文字已複製，請手動貼上",
     "copyFailed": "未能確認寫回或複製，請從最近聽寫取回文字",
@@ -451,6 +461,8 @@ export default {
     "traditional-tw": "繁體（臺灣）"
   },
   "localModels": {
+    "unsupportedPlatform": "本機轉寫暫不支援 {platform}-{arch}",
+    "missingRuntime": "缺少本機轉寫執行庫 @transcribe-cpp/{name}，請重新安裝 {product}",
     "tags": {
       "apple-silicon": "適合 Apple 晶片",
       "windows-x64": "適合 Windows",
@@ -619,6 +631,8 @@ export default {
       "csvHeader": "標準寫法,常被聽成 1,常被聽成 2",
       "instructions": "請從當前專案的原始碼和文件中找出聽寫時容易聽錯的專有名詞、產品名和術語，按專案中的標準寫法去重，保留大小寫和標點。只輸出一本 SpeakMore 專有詞典的 JSON，格式標識 format 為 \"speakmore-dictionary\"，版本號 version 為 1。entries 中每個詞條的 standard 是標準寫法，misheard 是常被聽成的寫法組成的字串陣列，沒有把握時用空陣列。最多 5000 個詞條，每種寫法最多 50 個字元。不要包含命中資料、金鑰或個人資訊。示例如下"
     },
+    "defaultBookHint": "不掛詞典時，儲存後會新建「{name}」作為收錄詞典。",
+    "noTranscription": "當前轉寫模型不收詞表，只在潤色時按相關性發送詞條",
     "relevance": {
       "byAdded": "按新增時間",
       "byHits": "按命中次數",
@@ -641,6 +655,7 @@ export default {
     "duplicate": "「{term}」已在詞典中",
     "full": "詞典最多 {max} 個詞，已滿",
     "tooMany": "專有詞典最多 {max} 個詞條",
+    "invalidSort": "無效的詞條排序方式",
     "invalidName": "詞典名稱為空或與已有詞典重名",
     "previewAgain": "檔案或詞典已變動，請重新預覽",
     "noEntries": "檔案中沒有有效詞條",
@@ -677,7 +692,7 @@ export default {
     "historyTooOld": "歷史庫的版本是 {found}，這個程式認識的是 {known}：先把 SpeakMore 啟動一次，或者更新到新版"
   },
   "cli": {
-    "help": "SpeakMore：按一下熱鍵說話，潤色好的文字貼進當前輸入框。\n\n  speakmore                     啟動（已經在執行就只顯示狀態）。第一次會問你要一把 API key\n  speakmore start               同上\n  speakmore stop                停掉\n  speakmore restart             重啟\n  speakmore status [--json]     看狀態：在不在執行、key、小幫手能力、最近 20 條裡今天的聽寫\n  speakmore settings            在預設瀏覽器中開啟設定\n  speakmore toggle              開始聽寫，再執行一次結束錄音\n\n  speakmore history [-n 條數] [--json]\n                                看說過的話，按天分組，新的在前（預設最近 {limit} 條）\n  speakmore dict [--json]       看詞典：常說的人名、產品名和術語，識別時按這裡的寫法。只存在本機\n  speakmore dict add|remove <詞>…\n                                加詞、刪詞，幾個詞一次給（有空格的詞加引號）\n  speakmore dict export [<檔案>] [--book <名稱>]\n                                匯出一本專有詞典為 JSON，預設第一本，省略檔案則輸出到終端\n  speakmore dict import <檔案> [--book <名稱> | --new <名稱>] [--yes]\n                                預覽 JSON、CSV 或每行一詞的文本，確認後覆蓋第一本或指定詞典，也可新建。--yes 跳過確認\n  speakmore usage [--json]      用量、token 和模型等待時間\n  speakmore transcriber [<模型>]\n                                檢視或切換轉寫模型\n  speakmore transcriber custom/<模型> --url <地址>\n                                使用自建轉寫服務，地址與潤色服務分開儲存\n  speakmore transcriber download|cancel|delete <模型> [--yes]\n                                下載、停下、刪除本機轉寫模型（正在用的刪不了）\n  speakmore transcriber check [<模型>] [--url <地址>]\n                                檢查轉寫模型。不寫模型就檢查當前選擇\n  speakmore polish [<模型提供方>[/<模型>] [--url <地址>] [--params <JSON>]]\n                                檢視或切換潤色模型（{polishers}）。custom 是相容 OpenAI 介面的任意服務，\n                                --params 是發給它的額外請求引數，比如 '{\"reasoning_effort\": \"minimal\"}'\n  speakmore polish check [<模型提供方>[/<模型>] [--url <地址>] [--params <JSON>]]\n                                檢查潤色模型是否可用\n  speakmore key [<模型提供方>]   更換金鑰，預設選擇當前潤色模型提供方（隱藏輸入，也可用管道）\n                                自建轉寫用 custom-transcriber，自建潤色用 custom-polish\n  speakmore key --forget [<模型提供方>]\n                                刪掉存著的 key\n  speakmore config              看設定：熱鍵、模型、主題、語言，以及資料和日誌在哪\n  speakmore config set <名字> <值>\n                                直接改一項，不檢查能不能用（換模型用上面的命令，它們先檢查）\n  speakmore config unset <名字>  回到預設值\n  speakmore theme               看有哪幾套主題、現在用的哪套\n  speakmore theme <名字>         換一套（{themes}），當場生效不用重啟\n  speakmore logs [-n 行數] [-f]  看日誌，-f 一直跟著\n  speakmore purge               停掉後臺，刪除全部使用者資料和鑰匙串裡的 key\n\n  speakmore help                這段說明\n  speakmore --version           版本號\n",
+    "help": "SpeakMore：按一下熱鍵說話，潤色好的文字貼進當前輸入框。\n\n  speakmore                     啟動（已經在執行就只顯示狀態）。第一次會問你要一把 API key\n  speakmore start               同上\n  speakmore stop                停掉\n  speakmore restart             重啟\n  speakmore status [--json]     看狀態：在不在執行、key、小幫手能力、最近 20 條裡今天的聽寫\n  speakmore settings            在預設瀏覽器中開啟設定\n  speakmore toggle              開始聽寫，再執行一次結束錄音\n\n  speakmore history [-n 條數] [--json]\n                                看說過的話，按天分組，新的在前（預設最近 {limit} 條）\n  speakmore dict [--json]       看詞典：常說的人名、產品名和術語，識別時按這裡的寫法。只存在本機\n  speakmore dict add|remove <詞>…\n                                加詞、刪詞，幾個詞一次給（有空格的詞加引號）\n  speakmore dict export [<檔案>] [--book <名稱>]\n                                匯出一本專有詞典為 JSON，預設第一本，省略檔案則輸出到終端\n  speakmore dict import <檔案> [--book <名稱> | --new <名稱>] [--yes]\n                                預覽 JSON、CSV 或每行一詞的文本，確認後覆蓋第一本或指定詞典，也可新建。--yes 跳過確認\n  speakmore dict restore [--book <名稱>] [--yes]\n                                恢復第一本或指定詞典上次匯入前的詞條和命中資料。備份只能恢復一次，--yes 跳過確認\n  speakmore usage [--json]      用量、token 和模型等待時間\n  speakmore transcriber [<模型>]\n                                檢視或切換轉寫模型\n  speakmore transcriber custom/<模型> --url <地址>\n                                使用自建轉寫服務，地址與潤色服務分開儲存\n  speakmore transcriber download|cancel|delete <模型> [--yes]\n                                下載、停下、刪除本機轉寫模型（正在用的刪不了）\n  speakmore transcriber check [<模型>] [--url <地址>]\n                                檢查轉寫模型。不寫模型就檢查當前選擇\n  speakmore polish [<模型提供方>[/<模型>] [--url <地址>] [--params <JSON>]]\n                                檢視或切換潤色模型（{polishers}）。custom 是相容 OpenAI 介面的任意服務，\n                                --params 是發給它的額外請求引數，比如 '{\"reasoning_effort\": \"minimal\"}'\n  speakmore polish check [<模型提供方>[/<模型>] [--url <地址>] [--params <JSON>]]\n                                檢查潤色模型是否可用\n  speakmore key [<模型提供方>]   更換金鑰，預設選擇當前潤色模型提供方（隱藏輸入，也可用管道）\n                                自建轉寫用 custom-transcriber，自建潤色用 custom-polish\n  speakmore key --forget [<模型提供方>]\n                                刪掉存著的 key\n  speakmore config              看設定：熱鍵、模型、主題、語言，以及資料和日誌在哪\n  speakmore config set <名字> <值>\n                                直接改一項，不檢查能不能用（換模型用上面的命令，它們先檢查）\n  speakmore config unset <名字>  回到預設值\n  speakmore theme               看有哪幾套主題、現在用的哪套\n  speakmore theme <名字>         換一套（{themes}），當場生效不用重啟\n  speakmore logs [-n 行數] [-f]  看日誌，-f 一直跟著\n  speakmore purge               停掉後臺，刪除全部使用者資料和鑰匙串裡的 key\n\n  speakmore help                這段說明\n  speakmore --version           版本號\n",
     "nodeVersion": "SpeakMore 需要 Node 22.13 或更新的版本（23 系列要 23.4 以上），現在是 {version}。",
     "unknownCommand": "沒有 {name} 這個命令。",
     "seeHelp": "執行 speakmore help 看全部命令。",
@@ -912,7 +927,7 @@ export default {
       "footer": "speakmore history  看說過的話     speakmore config  看和改設定\nspeakmore usage    檢視用量    speakmore stop    停掉\nspeakmore help     全部命令"
     },
     "dict": {
-      "usage": "用法：speakmore dict [--json] | speakmore dict add|remove <詞>… | speakmore dict export [<檔案>] [--book <名稱>] | speakmore dict import <檔案> [--book <名稱> | --new <名稱>] [--yes]",
+      "usage": "用法：speakmore dict [--json] | speakmore dict add|remove <詞>… | speakmore dict export [<檔案>] [--book <名稱>] | speakmore dict import <檔案> [--book <名稱> | --new <名稱>] [--yes] | speakmore dict restore [--book <名稱>] [--yes]",
       "empty": "詞典是空的。加詞：speakmore dict add <詞>…",
       "header": "詞典裡有 {count} 個詞（{file}，只存在本機）：",
       "added": "已新增：{term}",
@@ -924,6 +939,10 @@ export default {
       "preview": "新增 {added} · 刪除 {deleted} · 改動 {changed} · 重複 {duplicates} · 無效 {invalid}",
       "lines": "無效行號 {numbers}",
       "indices": "無效詞條序號 {numbers}",
+      "restoreNeedsConfirm": "非互動恢復需要 --yes",
+      "confirmRestore": "確認恢復「{name}」上次匯入前的詞條和命中資料？恢復後備份將失效。[y/N] ",
+      "restoreCancelled": "已取消恢復",
+      "restored": "已恢復「{name}」",
       "needsConfirm": "非互動匯入需要 --yes",
       "confirm": "確認匯入？[y/N] ",
       "cancelled": "已取消匯入",

@@ -97,7 +97,7 @@ function showSceneBooks() {
   const { dictionaries } = sceneDraft;
   const list = $("scene-books");
   list.replaceChildren(...dictionaries.map(attachedRow));
-  if (!dictionaries.length) list.append(element("p", "不挂词典时，保存后会新建「我的词条」作为收录词典。"));
+  if (!dictionaries.length) list.append(element("p", vocabularyLabels.defaultBookHint));
   const available = sceneData.dictionaries.filter((book) => !dictionaries.includes(book.id));
   $("attach-book").hidden = !available.length;
   $("available-books").replaceChildren(...available.map(sceneOption));

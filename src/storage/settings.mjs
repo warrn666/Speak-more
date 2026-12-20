@@ -373,7 +373,7 @@ export function readVocabularySort(file) {
 }
 
 export function saveVocabularySort(file, sort) {
-  if (sort !== "added" && sort !== "hits") throw new Error("无效的词条排序方式");
+  if (sort !== "added" && sort !== "hits") throw new LocalizedError(msg("vocabulary.invalidSort"));
   writeFile(file, { ...readFile(file), vocabularySort: sort });
 }
 

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createTranslator } from "../../src/i18n/index.mjs";
 import { localAsrInstallCommand } from "../../src/models/runtime.mjs";
 
 for (const [platform, arch, bundle, files] of [
@@ -19,9 +20,19 @@ for (const [platform, arch, bundle, files] of [
     const check = () => localAsrInstallCommand(root, { platform, arch });
     for (const file of files) {
       if (platform === "linux") assert.equal(check(), "sudo dnf install speakmore-local-asr");
-      else assert.ok(check().includes(bundle) && !check().includes("dnf"));
+      else {
+        const hint = createTranslator("en").text(check());
+        assert.ok(hint.includes(bundle) && !hint.includes("dnf"));
+        assert.match(hint, /reinstall SpeakMore/i);
+      }
       writeFileSync(join(dir, file), "");
     }
     assert.equal(check(), null);
   });
 }
+
+test("不支持本机转写的平台按界面语言说明系统和架构", () => {
+  const problem = localAsrInstallCommand(undefined, { platform: "win32", arch: "arm64" });
+  assert.match(createTranslator("en").text(problem), /not supported.*win32-arm64/i);
+  assert.match(createTranslator("zh-TW").text(problem), /不支援.*win32-arm64/);
+});

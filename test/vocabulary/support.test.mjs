@@ -76,6 +76,11 @@ test("没有听错写法也可从中文音译找到 Claude，不拿短缩写或�
   assert.deepEqual(fitPromptTerms(["AI", "KDE", "Claude", "Runzo"], "克劳的和润，佐"), ["Claude"]);
 });
 
+test("润色在 emoji、连续拉丁字母和汉字混排时对齐音译，不跨非汉字拼接", () => {
+  assert.deepEqual(fitPromptTerms(["Claude"], "👩‍💻ABC用克劳的检查 PR🚀"), ["Claude"]);
+  assert.deepEqual(fitPromptTerms(["Claude"], "用克🚀ABC劳的检查"), []);
+});
+
 test("润色优先保留字面匹配，300 条内再选相差一字的长词，不把相近短词一并送出", () => {
   const exact = Array.from({ length: 299 }, (_, i) => `T${i}`);
   const selected = fitPromptTerms(["专属卡", "专有词典", "专用词典", ...exact], `专属词典 ${exact.join(" ")}`);
