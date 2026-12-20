@@ -166,6 +166,28 @@ export default {
       "keycap": "PrtSc"
     }
   },
+  "winKeys": {
+    "AltLeft": {
+      "name": "左 Alt 鍵",
+      "short": "左 Alt",
+      "keycap": "左 Alt"
+    },
+    "AltRight": {
+      "name": "右 Alt 鍵",
+      "short": "右 Alt",
+      "keycap": "右 Alt"
+    },
+    "MetaLeft": {
+      "name": "左 Win 鍵",
+      "short": "左 Win",
+      "keycap": "左 Win"
+    },
+    "MetaRight": {
+      "name": "右 Win 鍵",
+      "short": "右 Win",
+      "keycap": "右 Win"
+    }
+  },
   "chord": {
     "named": "{first}+{second}",
     "text": "{first} {second}",
@@ -306,6 +328,7 @@ export default {
     "winShiftSwitch": "Ctrl+Shift、Alt+Shift 是 Windows 切換輸入語言和鍵盤佈局的快捷鍵",
     "winF12": "Windows 把單獨的 F12 留給偵錯程式",
     "winShiftF10": "Shift+F10 會開啟右鍵選單",
+    "winLeftOnly": "Ctrl+C、Alt+Tab 等快捷鍵常從左邊的修飾鍵按起，容易誤觸發。請換用右邊的修飾鍵",
     "leftOnly": "平時的快捷鍵多從左邊的修飾鍵按起（⌘C、⇧⌘Z），綁了會頻繁誤觸發：換右邊的修飾鍵，或者加上 fn",
     "tooMany": "一個動作最多 {count} 個組合",
     "repeated": "這個組合寫了兩遍",

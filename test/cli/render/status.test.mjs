@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderStatus } from "../../../src/cli/render/status.mjs";
+import { createTranslator } from "../../../src/i18n/index.mjs";
 import { hotkey, hotkeyZh, namesZh, noStats, plain, ready, settings } from "./fixtures.mjs";
 
 test("没有在运行时只说一句怎么启动", () => {
@@ -24,6 +25,31 @@ test("一切就绪时说怎么用，并列出 key、热键、模型和小帮手�
   assert.match(text, /密钥存储\s+✓ keychain/);
   assert.match(text, /系统通知\s+✓ system/);
   assert.match(text, new RegExp(`热键\\s+${hotkeyZh}`));
+});
+
+test("听写热键按平台和语言显示单键与组合，KDE 保留系统给的键名", () => {
+  const { "hotkey.dictate": _, ...base } = ready;
+  for (const [platform, locale, expected] of [
+    ["win32", "zh-CN", "右 Alt 键、左 Win+空格"],
+    ["win32", "zh-TW", "右 Alt 鍵、左 Win+空格"],
+    ["win32", "en", "Right Alt or Left Win+Space"],
+    ["darwin", "zh-CN", "右 Option 键、左 Command+空格"],
+    ["darwin", "zh-TW", "右 Option 鍵、左 Command+空格"],
+    ["darwin", "en", "Right Option or Left Command+Space"],
+    ["linux", "zh-CN", "Meta+H"],
+    ["linux", "zh-TW", "Meta+H"],
+    ["linux", "en", "Meta+H"],
+  ]) {
+    const binding =
+      platform === "linux"
+        ? { hotkeyLabel: "Meta+H" }
+        : { hotkeysInEffect: { dictate: '["AltRight","MetaLeft+Space"]' } };
+    const text = renderStatus(
+      { status: { ...base, ...binding }, settings, stats: noStats },
+      { color: false, t: createTranslator(locale, platform) },
+    );
+    assert.equal(text.split(expected).length - 1, 2, `${platform} ${locale} 的提示和热键栏应显示 ${expected}\n${text}`);
+  }
 });
 
 test("后台是 0.13 以前的版本（只报旧 id）：照样叫得出名字；更新的版本报了认不出的，用它自己的说法", () => {

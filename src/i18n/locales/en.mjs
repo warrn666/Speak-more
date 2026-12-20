@@ -55,6 +55,13 @@ export default {
     PrintScreen: { name: "Print Screen", short: "Print Screen", keycap: "PrtSc" },
   },
 
+  winKeys: {
+    AltLeft: { name: "Left Alt", short: "Left Alt", keycap: "Left Alt" },
+    AltRight: { name: "Right Alt", short: "Right Alt", keycap: "Right Alt" },
+    MetaLeft: { name: "Left Win", short: "Left Win", keycap: "Left Win" },
+    MetaRight: { name: "Right Win", short: "Right Win", keycap: "Right Win" },
+  },
+
   chord: {
     named: "{first}+{second}",
     // Mac menus put no plus sign between keys; our keycaps carry Left/Right, so a space keeps them readable
@@ -197,6 +204,8 @@ export default {
     winShiftSwitch: "Ctrl+Shift and Alt+Shift switch input languages and keyboard layouts",
     winF12: "Windows reserves F12 on its own for debuggers",
     winShiftF10: "Shift+F10 opens the context menu",
+    winLeftOnly:
+      "Everyday shortcuts like Ctrl+C and Alt+Tab often start with left-hand modifiers. Use a right-hand modifier to avoid triggering this shortcut by accident.",
     leftOnly:
       "Everyday shortcuts start with left-hand modifiers (Command-C, Shift-Command-Z), so this would fire by accident all the time: use a right-hand modifier, or add fn",
     tooMany: "An action takes {count} combinations at most",

@@ -137,8 +137,12 @@ const lookup = (messages, key) => key.split(".").reduce((node, part) => node?.[p
  *   t.number(数) 按这种语言写数字（1,234）
  *   t.locale     这种语言的 id
  */
-export function createTranslator(id) {
+export function createTranslator(id, platform = hostPlatform) {
   const locale = findLocale(id) ?? findLocale(DEFAULT_LOCALE);
+  // 只替换组合里的键名。Linux 的 portal 原文和跟手模式的 followKeys 各自保留。
+  const messages = isWindows(platform)
+    ? { ...locale.messages, keys: { ...locale.messages.keys, ...locale.messages.winKeys } }
+    : locale.messages;
   const fallback = findLocale(DEFAULT_LOCALE).messages;
   const plurals = new Intl.PluralRules(locale.id);
   const lists = new Intl.ListFormat(locale.id, { type: "conjunction" });
@@ -146,7 +150,7 @@ export function createTranslator(id) {
   const numbers = new Intl.NumberFormat(locale.id);
 
   function template(key, params) {
-    const found = lookup(locale.messages, key) ?? lookup(fallback, key);
+    const found = lookup(messages, key) ?? lookup(fallback, key);
     if (typeof found === "string") return found;
     if (found !== null && typeof found === "object" && typeof found.other === "string") {
       return found[plurals.select(Number(params.count))] ?? found.other;
