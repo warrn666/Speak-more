@@ -1,27 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { currentUserSid } from "../../src/storage/owner-only.mjs";
 
-// "这个目录只有自己进得去"在两个系统上各怎么查（做法见 src/storage/owner-only.mjs）：
-// macOS 看权限位；Windows 看访问控制表，只能有自己和 SYSTEM 两条，而且不是从上层继承来的。
-
-const SYSTEM_SID = "S-1-5-18";
-
-/** 一个目录的访问控制表：每一条是谁（SID）、是不是继承来的 */
+// icacls /save 每个目录写两行：路径和 SDDL。读 SID，避免依赖系统语言和 PowerShell 模块。
 function aclOf(path) {
-  const script = `(Get-Acl -LiteralPath '${path.replace(/'/g, "''")}').Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value + '|' + $_.IsInherited }`;
-  const output = execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], {
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  return output
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((line) => {
-      const [sid, inherited] = line.split("|");
-      return { sid, inherited: inherited === "True" };
-    });
+  const dir = mkdtempSync(join(tmpdir(), "sm-acl-"));
+  try {
+    const file = join(dir, "acl.txt");
+    execFileSync("icacls", [path, "/save", file], { windowsHide: true });
+    const [, sddl] = readFileSync(file, "utf16le").split(/\r?\n/);
+    assert.ok(sddl, `${path} 没有访问控制表`);
+    return sddl.split("S:")[0];
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export function assertOwnerOnlyDir(path) {
@@ -29,11 +24,9 @@ export function assertOwnerOnlyDir(path) {
     assert.equal(statSync(path).mode & 0o777, 0o700);
     return;
   }
-  const entries = aclOf(path);
-  const allowed = new Set([currentUserSid(), SYSTEM_SID]);
-  assert.ok(entries.length > 0, `${path} 的访问控制表是空的`);
-  for (const { sid, inherited } of entries) {
-    assert.ok(allowed.has(sid), `${path} 里还有别人的条目：${sid}`);
-    assert.equal(inherited, false, `${path} 里还有从上层继承来的条目：${sid}`);
-  }
+  const acl = aclOf(path);
+  assert.match(acl, /^D:P/, `${path} 没有关闭权限继承`);
+  // 仅当前用户和 SYSTEM（SY）两条显式允许，文件和子目录都继承完全控制。
+  const expected = [`(A;OICI;FA;;;${currentUserSid()})`, "(A;OICI;FA;;;SY)"];
+  assert.deepEqual(acl.match(/\([^)]+\)/g)?.sort(), expected.sort(), path);
 }

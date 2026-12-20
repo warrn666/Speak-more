@@ -1474,7 +1474,7 @@ test("设置页先选本机模型，下载可取消、失败可重试，下好�
     first.items.map((m) => m.name),
     ["Qwen3-ASR 0.6B (Q8_0)", "SenseVoice Small (Q8_0)"],
   );
-  assert.ok(first.items.some((m) => m.id === first.recommended));
+  assert.equal(first.recommended, "qwen3-asr-0.6b-q8"); // 测试设备有 Vulkan 显卡，仍可另选 SenseVoice
   assert.equal(existsSync(join(app.dataDir, "models")), false);
   const settings = { transcriber: id };
   assert.equal((await api({ settings })).status, 400);
