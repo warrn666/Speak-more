@@ -5,6 +5,7 @@
 #include <QSocketNotifier>
 #include <QTimer>
 #include <libei.h>
+#include <functional>
 #include <memory>
 
 class QClipboard;
@@ -19,10 +20,12 @@ public:
     void attach(int fd);
     void detach();
     bool copy(const QString &text);
-    bool paste(const QString &mode, const QString &text);
+    bool paste(const QString &mode, const QString &text, const std::function<bool()> &verify = {});
+    bool synchronize();
 
 signals:
     void ready(QString level);
+    void pong(quint64 id);
 
 private:
     void dispatch();

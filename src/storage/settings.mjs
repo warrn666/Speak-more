@@ -367,3 +367,11 @@ export function readFollowMode(file) {
 export function saveFollowMode(file, followMode) {
   writeFile(file, { ...readFile(file), followMode });
 }
+
+export function readLockTargetWindow(file) {
+  return readFile(file).lockTargetWindow !== false;
+}
+
+export function saveLockTargetWindow(file, enabled) {
+  writeFile(file, { ...readFile(file), lockTargetWindow: enabled });
+}

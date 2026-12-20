@@ -144,6 +144,10 @@
           <p>按一下听写热键开始录音，再按一下结束。</p>
           <div id="hotkey-list" class="style-panel"></div>
           <p id="hotkey-info" role="status"></p>
+          <div id="target-window" class="style-panel" hidden>
+            <label class="row" for="target-switch"><span id="target-label">锁定开始听写时的窗口</span><input id="target-switch" class="switch" type="checkbox" aria-describedby="target-info"></label>
+            <p id="target-info"></p>
+          </div>
           <div id="hotkey-error" role="alert"></div>
           <footer id="binding-actions" hidden>
             <button class="button" type="button" id="next-step">跳过</button>

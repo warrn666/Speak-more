@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QEventLoop>
 #include <linux/input.h>
 #include <unistd.h>
 
@@ -83,13 +84,42 @@ void FollowMode::configure(bool enabled, int keyCode)
     child.start(QCoreApplication::applicationFilePath(), {"--follow-mode", QString::number(keyCode)});
 }
 
+bool FollowMode::holdKeys()
+{
+    if (child.state() == QProcess::NotRunning)
+        return true;
+    // 启动中不能排队发送暂扣命令，否则超时后子进程才启动，会错过放行。
+    if (child.state() == QProcess::Starting)
+        return false;
+    QEventLoop loop;
+    bool confirmed = false;
+    connect(this, &FollowMode::held, &loop, [&] {
+        confirmed = true;
+        loop.quit();
+    });
+    QTimer::singleShot(150, &loop, &QEventLoop::quit);
+    child.write("H", 1);
+    loop.exec();
+    if (!confirmed)
+        releaseKeys(true); // 没有确认就放弃切换。
+    return confirmed;
+}
+
+void FollowMode::releaseKeys(bool restored)
+{
+    if (child.state() == QProcess::Running)
+        child.write(restored ? "R" : "D", 1);
+}
+
 void FollowMode::receive()
 {
     while (child.canReadLine()) {
         const auto line = child.readLine().trimmed();
         if (stopping)
             continue;
-        if (line == "heartbeat") {
+        if (line == "held") {
+            emit held();
+        } else if (line == "heartbeat") {
             watchdog.start(1000);
             child.write(".", 1);
         } else if (line == "dictate" || line == "correct" || line == "cancel") {

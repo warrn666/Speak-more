@@ -1609,3 +1609,41 @@ test("英文界面使用对应的跟手键名、纠正提示、能力等级和�
   app.send({ event: "binding", action: "switchScene", down: true });
   assert.match((await app.until("bar", "done")).message, /Switched to/);
 });
+
+test("锁定开始听写时的窗口默认开启，关闭后保存并从下次听写恢复普通贴字", async (t) => {
+  const app = await boot(t, { variables: { BAILIAN_API_KEY: "bl-good", FAKE_TARGET: "success" } });
+  const api = await session(app.opened()[0]);
+  const initial = (await (await api()).json()).lockTargetWindow;
+  assert.equal(initial.enabled, true);
+  assert.equal(initial.available, true);
+  assert.match(initial.label, /锁定.*窗口/);
+  app.tap();
+  await app.until("bar", "recording");
+  assert.equal((await api({ lockTargetWindow: false })).status, 200);
+  assert.equal((await (await api()).json()).lockTargetWindow.enabled, false);
+  assert.equal(JSON.parse(readFileSync(join(app.configDir, "settings.json"))).lockTargetWindow, false);
+  app.tap();
+  await app.until("bar", "done");
+  app.tap();
+  await app.until("bar", "recording");
+  app.tap();
+  await app.until("bar", "done");
+  assert.deepEqual(
+    app.commands.filter((c) => /Target|paste/.test(c.cmd)).map((c) => c.cmd),
+    ["captureTarget", "pasteTarget", "paste"],
+  );
+});
+
+test("没有 KWin 时设置页按界面语言说明原因，保留用户关闭锁定的选择", async (t) => {
+  const app = await boot(t, {
+    initialSettings: { language: "en", lockTargetWindow: false },
+    variables: { BAILIAN_API_KEY: "bl-good", FAKE_TARGET: "unsupported" },
+  });
+  await app.cli("settings");
+  const api = await session(app.opened()[0]);
+  const { lockTargetWindow } = await (await api()).json();
+  assert.equal(lockTargetWindow.enabled, false);
+  assert.equal(lockTargetWindow.available, false);
+  assert.match(lockTargetWindow.label, /window/);
+  assert.match(lockTargetWindow.message, /KWin/);
+});

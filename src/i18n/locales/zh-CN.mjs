@@ -100,6 +100,13 @@ export default {
     failed: "纠正失败，请重试",
     saveFailed: "纠错未保存，请重试",
   },
+  targetWindow: {
+    copied: "未能确认写回，文字已复制，请手动粘贴",
+    copyFailed: "未能确认写回或复制，请从最近听写取回文字",
+    noKwin: "KWin 脚本不可用，成品写入当前窗口",
+    unsupported: "小帮手不支持锁定窗口，成品写入当前窗口",
+    label: "锁定开始听写时的窗口",
+  },
   follow: {
     rules_missing: "缺少键盘权限规则。安装后请重新插拔键盘或重新登录，再重新检查。",
     uinput_denied: "没有读写 /dev/uinput 的权限，请重新登录。",
