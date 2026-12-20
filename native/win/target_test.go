@@ -29,12 +29,13 @@ func capture(t *testing.T, s services) string {
 	}
 	return token
 }
-func writeBack(t *testing.T, s services, token, reason string) {
+func writeBack(t *testing.T, s services, token, reason string) event {
 	t.Helper()
 	e := request(t, s, fmt.Sprintf(`{"cmd":"pasteTarget","id":23,"target":%q,"mode":"shortcut","text":"明天见 👋"}`, token))
 	if e["event"] != "targetPasted" || e["id"] != 23.0 || e["ok"] != (reason == "") || (reason != "" && e["reason"] != reason) || (reason == "" && e["reason"] != nil) {
 		t.Fatal(e)
 	}
+	return e
 }
 
 func TestTargetUnavailable(t *testing.T) {
@@ -115,8 +116,8 @@ func TestWriteBackAfterSwitch(t *testing.T) {
 	s := w.services()
 	token := capture(t, s)
 	w.active = browser
-	writeBack(t, s, token, "")
-	if w.active != browser || len(w.written) != 1 || w.written[0] != editor {
+	e := writeBack(t, s, token, "")
+	if e["focusRestored"] != true || w.active != browser || len(w.written) != 1 || w.written[0] != editor {
 		t.Fatal(w)
 	}
 }
@@ -140,8 +141,20 @@ func (w *testWindows) matches(id windowID) bool {
 	return id.handle != editor.handle || w.replaced == nil || id == *w.replaced
 }
 
+func TestWriteBackWithoutFocusRestore(t *testing.T) {
+	w := &testWindows{active: editor, scenario: "无法切回"}
+	s := w.services()
+	token := capture(t, s)
+	w.active = browser
+	e := writeBack(t, s, token, "")
+	if e["focusRestored"] != false || len(w.written) != 1 || w.written[0] != editor {
+		t.Fatal(e, w)
+	}
+	writeBack(t, s, token, "failed")
+}
+
 func TestWriteBackFailure(t *testing.T) {
-	for _, scenario := range []string{"无法激活", "发送前切窗", "输入失败", "无法切回", "激活时关闭"} {
+	for _, scenario := range []string{"无法激活", "发送前切窗", "输入失败", "激活时关闭"} {
 		t.Run(scenario, func(t *testing.T) {
 			w := &testWindows{active: editor, scenario: scenario}
 			s := w.services()
@@ -153,11 +166,7 @@ func TestWriteBackFailure(t *testing.T) {
 			}
 			writeBack(t, s, token, reason)
 			writeBack(t, s, token, "failed")
-			if scenario == "无法切回" {
-				if len(w.written) != 1 || w.written[0] != editor {
-					t.Fatal(w)
-				}
-			} else if len(w.written) != 0 || w.active != browser {
+			if len(w.written) != 0 || w.active != browser {
 				t.Fatal(w)
 			}
 		})

@@ -44,24 +44,24 @@ func (t *targetWindow) capture() string {
 
 type copyFunc func(text string, paste bool, verify func() bool) bool
 
-func (t *targetWindow) write(c command, copyText copyFunc) string {
+func (t *targetWindow) write(c command, copyText copyFunc) (reason string, focusRestored bool) {
 	var token string
 	if t == nil || t.token == "" || json.Unmarshal(c.Target, &token) != nil || t.token != token {
-		return "failed"
+		return "failed", true
 	}
 	t.token = ""
 	if c.Text == "" || c.Mode != "shortcut" || copyText == nil {
-		return "failed"
+		return "failed", true
 	}
 	if !t.windows.matches(t.saved) {
-		return "missing"
+		return "missing", true
 	}
 	// 给输入确认和切回留出一秒，避免剪贴板延迟渲染后再发送迟到的按键。
 	deadline := time.Now().Add(2 * time.Second)
 	focused := func() bool { return time.Now().Before(deadline) && t.windows.foreground() == t.saved }
 	previous := t.windows.foreground()
 	if previous.handle == 0 {
-		return "failed"
+		return "failed", true
 	}
 	switched := previous != t.saved
 	minimized := switched && t.windows.isMinimized(t.saved)
@@ -72,23 +72,20 @@ func (t *targetWindow) write(c command, copyText copyFunc) string {
 	if ok && switched {
 		ok = t.windows.waitForInput(t.saved)
 	}
+	// 切回和恢复最小化都不能改变已经确认的写入结果。
+	focusRestored = true
 	if switched {
 		t.windows.activate(previous)
 		if minimized && t.windows.matches(t.saved) {
 			t.windows.minimize(t.saved)
-			if !t.windows.isMinimized(t.saved) {
-				return "failed"
-			}
 		}
-		if t.windows.foreground() != previous {
-			return "failed"
-		}
+		focusRestored = t.windows.foreground() == previous
 	}
 	if !ok {
 		if !t.windows.matches(t.saved) {
-			return "missing"
+			return "missing", focusRestored
 		}
-		return "failed"
+		return "failed", focusRestored
 	}
-	return ""
+	return "", focusRestored
 }

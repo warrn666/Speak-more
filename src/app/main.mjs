@@ -216,7 +216,6 @@ const control = await startControlServer({ socketPath: paths.controlSocket, hand
 writeFileSync(paths.pidFile, String(process.pid));
 let helper;
 let restartTimer;
-let resumeCopy;
 let retryDelay = 250;
 let quitting = false;
 
@@ -313,7 +312,7 @@ function launch() {
         if (report.hotkeys.available) helper.bind(portalBindings(t));
         clearTimeout(deadline);
         firstReport.resolve();
-        resumeCopy?.();
+        delivery.resumeCopies();
         if (keys.current.state !== "ready") {
           starting = true;
           const active = helper;
@@ -385,30 +384,22 @@ const delivery = createDelivery({
   history,
   recordingsDir: paths.recordingsDir,
   log,
+  isHelperReady: () => !!capabilities,
   async paste(text, target) {
     if (!capabilities) return { ok: false };
     const { available, level } = capabilities.paste;
     if (!available || level === "clipboard") return { ok: false, reason: "clipboard" };
     if (target) {
-      const token = await target.token;
-      if (target.source !== helper || typeof token !== "string" || !token)
-        return { ok: false, reason: "capture_failed" };
-      return helper.pasteTarget(text, level, token);
+      if (target.source !== helper) return { ok: false, reason: "expired_target" };
+      const result = await helper.pasteTarget(text, level, target.token);
+      if (result.focusRestored === false) log.warn("target_focus_not_restored");
+      return result;
     }
     const result = await helper.paste(text, level);
     if (result.ok === false && level === "direct") return helper.paste(text, "shortcut");
     return result;
   },
   async writeClipboard(text, locked = false) {
-    // 写回中途小帮手退出，等新进程就绪后仅补复制，不重发写回。
-    if (locked && !capabilities) {
-      const ready = Promise.withResolvers();
-      resumeCopy = ready.resolve;
-      const timeout = setTimeout(resumeCopy, 3000);
-      await ready.promise;
-      clearTimeout(timeout);
-      resumeCopy = undefined;
-    }
     const result = capabilities?.paste.available
       ? await helper.clipboard(text).catch(() => ({ ok: false }))
       : { ok: false };
@@ -421,9 +412,16 @@ const delivery = createDelivery({
     return message;
   },
 });
-function captureTarget() {
-  if (lockTargetWindow && capabilities?.targetWindow?.available === true)
-    return { source: helper, token: helper.captureTarget().catch(() => null) };
+async function captureTarget() {
+  if (!lockTargetWindow || capabilities?.targetWindow?.available !== true) return;
+  const source = helper;
+  try {
+    const { target, reason } = await source.captureTarget();
+    if (typeof target === "string" && target) return { source, token: target };
+    log.warn("target_capture_failed", { reason: reason ?? "invalid_target" });
+  } catch (error) {
+    log.warn("target_capture_failed", { reason: error.cause === "timeout" ? "timeout" : "unavailable" });
+  }
 }
 const dictation = createDictation({
   send,

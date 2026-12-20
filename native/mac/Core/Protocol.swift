@@ -39,6 +39,12 @@ func reply(_ event: String, _ id: Int, failure: String? = nil) -> Message {
     return message
 }
 
+func targetReply(_ id: Int, pasted: Bool, missing: Bool = false, focusRestored: Bool = true) -> Message {
+    var message = reply("targetPasted", id, failure: pasted ? nil : (missing ? "missing" : "failed"))
+    message["focusRestored"] = focusRestored
+    return message
+}
+
 func pcmFrame(id: UInt32, payload: Data) -> Data {
     precondition(payload.count <= 65536 && payload.count.isMultiple(of: 2))
     var frame = Data()

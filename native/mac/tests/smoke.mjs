@@ -25,7 +25,7 @@ test("首行报告 v1 能力，拒绝无效目标，stdin 关闭后退出", { ti
     }
   }
   child.stdin.write('{"cmd":"pasteTarget","id":23,"target":"invalid","mode":"shortcut","text":"测试"}\n');
-  assert.deepEqual(await read(), { event: "targetPasted", id: 23, ok: false, reason: "failed" });
+  assert.deepEqual(await read(), { event: "targetPasted", id: 23, ok: false, focusRestored: true, reason: "failed" });
   if (!report.targetWindow.available) {
     child.stdin.write('{"cmd":"captureTarget","id":24}\n');
     assert.deepEqual(await read(), { event: "targetCaptured", id: 24, target: null, reason: "failed" });

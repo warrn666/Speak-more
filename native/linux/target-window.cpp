@@ -118,7 +118,8 @@ QJsonObject TargetWindow::capture(qint64 id)
 
 QJsonObject TargetWindow::write(const QJsonObject &request, Paste &paste, FollowMode &follow)
 {
-    QJsonObject reply{{"event", "targetPasted"}, {"id", request["id"]}, {"ok", false}, {"reason", "failed"}};
+    QJsonObject reply{{"event", "targetPasted"}, {"id", request["id"]}, {"ok", false},
+                      {"focusRestored", true}, {"reason", "failed"}};
     if (token.isEmpty() || request["target"] != token)
         return reply;
     token.clear();
@@ -141,25 +142,29 @@ QJsonObject TargetWindow::write(const QJsonObject &request, Paste &paste, Follow
     };
     // 模拟粘贴准备剪贴板时可能处理桌面事件，在发 Ctrl+V 前再核对一次。
     auto verify = [&] { return active(run({{"target", window}})); };
+    auto send = [&] {
+        if (paste.paste(mode, text, verify))
+            return true;
+        return mode == "direct" && paste.paste("shortcut", text, verify);
+    };
     bool ok = false;
     if (!switched) {
-        ok = paste.paste(mode, text, verify);
-        if (!ok && mode == "direct")
-            ok = paste.paste("shortcut", text, verify);
+        ok = send();
     } else {
         if (!follow.holdKeys())
             return reply;
         const auto focused = run({{"target", window}, {"from", previous}});
         if (focused["found"] == false)
             reply["reason"] = "missing";
+        // 同步超时时文字可能已写入，不再模拟粘贴。
         if (active(focused))
-            ok = paste.paste(mode, text, verify) && paste.synchronize();
+            ok = send() && paste.synchronize();
         // 即使激活超时或发送失败也尝试还原。恢复失败不能再次发送文字。
         const auto restored = run({{"target", window}, {"restore", previous},
                                    {"desktop", state["desktop"]}, {"minimized", state["minimized"]}});
         const bool returned = restored["active"] == previous;
         follow.releaseKeys(returned);
-        ok = ok && returned;
+        reply["focusRestored"] = returned;
     }
     if (ok) {
         reply["ok"] = true;

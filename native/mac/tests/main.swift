@@ -107,6 +107,14 @@ check(targets.capture(nil) == nil && targets.consume(obsolete) == nil, "记窗�
 let token = targets.capture("窗口 B")!
 check(targets.consume(token) == "窗口 B" && targets.consume(token) == nil, "目标仅可写回一次")
 
+let written = targetReply(23, pasted: true, focusRestored: false)
+check(written["event"] as? String == "targetPasted" && written["id"] as? Int == 23 &&
+      written["ok"] as? Bool == true && written["focusRestored"] as? Bool == false &&
+      written["reason"] == nil, "写入成功后焦点未还回也不能要求用户重贴")
+let failed = targetReply(24, pasted: false, missing: true)
+check(failed["ok"] as? Bool == false && failed["reason"] as? String == "missing" &&
+      failed["focusRestored"] as? Bool == true, "窗口已关闭时无需切回，写入仍失败")
+
 shortcuts.reset()
 shortcuts.capturing(true)
 let cancel = shortcuts.key(53, down: true, time: 150)

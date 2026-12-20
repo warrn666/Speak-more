@@ -180,7 +180,7 @@ export function startHelper(command, { args = [], env, onEvent, onPcm, log, spaw
       pending.set(id, { reply, resolve, reject, timer });
       send({ ...command, id });
     }).then((event) => {
-      if (reply === "selection" || reply === "authorized" || reply === "targetCaptured") return event;
+      if (["selection", "authorized", "targetCaptured", "targetPasted"].includes(reply)) return event;
       return { ok: event.ok, reason: event.reason ?? null, ...(reply === "secret" ? { value: event.value } : {}) };
     });
   }
@@ -207,9 +207,8 @@ export function startHelper(command, { args = [], env, onEvent, onPcm, log, spaw
     paste(text, mode) {
       return request({ cmd: "paste", text, mode }, "pasted");
     },
-    async captureTarget() {
-      const { target } = await request({ cmd: "captureTarget" }, "targetCaptured");
-      return target;
+    captureTarget() {
+      return request({ cmd: "captureTarget" }, "targetCaptured");
     },
     pasteTarget(text, mode, target) {
       return request({ cmd: "pasteTarget", text, mode, target }, "targetPasted");

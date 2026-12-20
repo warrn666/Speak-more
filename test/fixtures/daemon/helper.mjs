@@ -69,10 +69,17 @@ createInterface({ input: process.stdin })
       else secrets.delete(provider);
       emit({ event: "secret", id, ok: true });
     }
-    if (cmd === "captureTarget")
-      emit({ event: "targetCaptured", id, target: target === "captureFailed" ? null : "window-A" });
-    if (cmd === "pasteTarget" && target !== "timeout")
-      emit({ event: "targetPasted", id, ok: target === "success", reason: target });
+    if (cmd === "captureTarget" && target !== "captureTimeout") {
+      if (target === "captureFailed") emit({ event: "targetCaptured", id, target: null, reason: "failed" });
+      else emit({ event: "targetCaptured", id, target: target === "invalidTarget" ? "" : "window-A" });
+    }
+    if (cmd === "pasteTarget" && target !== "timeout") {
+      if (target === "focusLost") emit({ event: "targetPasted", id, ok: true, focusRestored: false });
+      else if (target === "success") emit({ event: "targetPasted", id, ok: true });
+      else if (target === "failed")
+        emit({ event: "targetPasted", id, ok: false, reason: "failed", focusRestored: true });
+      else emit({ event: "targetPasted", id, ok: false, reason: target });
+    }
     if (cmd === "record") {
       emit({ event: "recording", id });
       emit({ event: "level", id, value: 0.4 });
