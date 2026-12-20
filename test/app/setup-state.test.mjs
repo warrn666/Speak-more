@@ -65,6 +65,26 @@ test("录音或热键不可用：列进要补的", () => {
   );
 });
 
+test("麦克风不可用时，诊断按系统和界面语言提示检查服务或放行权限", () => {
+  const denied = withPermissions({ microphone: "denied" });
+  for (const [locale, linux, mac, windows] of [
+    ["zh-CN", "麦克风和 PipeWire", "系统设置 → 隐私与安全性 → 麦克风", "设置 → 隐私和安全性 → 麦克风"],
+    ["zh-TW", "麥克風和 PipeWire", "系統設定 → 隱私權與安全性 → 麥克風", "設定 → 隱私權和安全性 → 麥克風"],
+    [
+      "en",
+      "microphone and PipeWire",
+      "System Settings → Privacy & Security → Microphone",
+      "Settings → Privacy & security → Microphone",
+    ],
+  ]) {
+    for (const [platform, hint] of Object.entries({ linux, darwin: mac, win32: windows })) {
+      const { blocker } = summarize({ ...denied, platform }, createTranslator(locale));
+      assert.ok(blocker.includes(hint), `${platform}: ${blocker}`);
+      assert.equal(blocker.includes("PipeWire"), platform === "linux");
+    }
+  }
+});
+
 test("按键监听还没启动好：暂时不能用，但不算缺权限", () => {
   const summary = summarize(withPermissions({ listen: null, trusted: null }));
   assert.equal(summary.ready, false);

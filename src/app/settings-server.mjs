@@ -8,6 +8,7 @@ import { browserCommand, supportsFollowMode } from "../platform.mjs";
 import { findTheme } from "../themes/index.mjs";
 import { dictionaryFile, MAX_IMPORT_BYTES } from "../vocabulary/terms.mjs";
 import { createSettingsApi } from "./settings-api.mjs";
+import { microphoneProblem } from "./setup-state.mjs";
 
 const token = () => randomBytes(32).toString("base64url");
 
@@ -50,7 +51,8 @@ ${read("recent.css")}
 ${read("correction.css")}
 ${read("usage.css")}`;
   const logo = readFileSync(new URL("../../assets/icon.svg", import.meta.url), "utf8");
-  const script = `const vocabularyLabels = ${JSON.stringify(labels).replaceAll("<", "\\u003c")};
+  const script = `const microphoneHint = ${JSON.stringify(say.text(microphoneProblem(platform))).replaceAll("<", "\\u003c")};
+const vocabularyLabels = ${JSON.stringify(labels).replaceAll("<", "\\u003c")};
 ${read("privacy.mjs")}\n${read("page.mjs")}
 ${follow ? read("follow.mjs") : ""}
 ${read("styles.mjs")}

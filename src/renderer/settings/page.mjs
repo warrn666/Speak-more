@@ -393,7 +393,7 @@ function renderPermissions() {
     ? "正在等待小帮手就绪。"
     : canRecord
       ? "麦克风可用，可以开始听写。"
-      : "无法开始听写，请检查麦克风和 PipeWire 服务。";
+      : microphoneHint;
   $("finish").textContent = canPaste && canRecord ? "完成" : "跳过";
   $("finish").classList.toggle("primary", Boolean(canPaste && canRecord));
 }
@@ -496,6 +496,7 @@ function report() {
     const detail = element("dd", normal ? binding || label : (mode ?? level));
     detail.append(element("code", level));
     if (reason) detail.append(element("small", reasons[reason] ?? reason));
+    if (id === "recording" && !available) detail.append(element("small", microphoneHint));
     row.append(
       element("dt", name),
       detail,

@@ -518,7 +518,9 @@ export default {
       "checkFailed": "{provider} 驗證沒通過：{problem}",
       "keyRejected": "API 金鑰未通過檢測：{problem}",
       "checking": "API key 驗證中，稍等",
-      "noMicrophone": "麥克風不可用，請檢查{where}"
+      "noMicrophone": "麥克風不可用，請檢查麥克風和 PipeWire 服務",
+      "noMicrophoneMac": "麥克風不可用，請在「系統設定 → 隱私權與安全性 → 麥克風」中允許 SpeakMore 訪問麥克風",
+      "noMicrophoneWindows": "麥克風不可用，請在「設定 → 隱私權和安全性 → 麥克風」中允許桌面應用訪問麥克風"
     },
     "degraded": "無法自動貼字，請從剪貼簿手動貼上"
   },

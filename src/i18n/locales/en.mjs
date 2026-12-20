@@ -378,7 +378,11 @@ export default {
       checkFailed: "{provider} check failed: {problem}",
       keyRejected: "API key not working: {problem}",
       checking: "Checking the API key, one moment",
-      noMicrophone: "Microphone unavailable. Check {where}",
+      noMicrophone: "Microphone unavailable. Check your microphone and PipeWire service.",
+      noMicrophoneMac:
+        "Microphone unavailable. Allow SpeakMore access in System Settings → Privacy & Security → Microphone.",
+      noMicrophoneWindows:
+        "Microphone unavailable. Allow desktop apps access in Settings → Privacy & security → Microphone.",
     },
     degraded: "Automatic paste unavailable. Paste manually from the clipboard.",
   },
