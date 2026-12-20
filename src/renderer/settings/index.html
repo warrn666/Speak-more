@@ -336,7 +336,13 @@
               <span id="vocabulary-add-label">新建词典</span>
             </button>
           </header>
-          <p id="vocabulary-hint"></p>
+          <div class="row" id="vocabulary-tools">
+            <p id="vocabulary-hint"></p>
+            <fieldset class="segmented" id="vocabulary-sort" hidden>
+              <label><input type="radio" name="entry-sort" value="added" checked><span>按添加时间</span></label>
+              <label><input type="radio" name="entry-sort" value="hits"><span>按命中次数</span></label>
+            </fieldset>
+          </div>
           <div id="vocabulary-error" role="alert"></div>
           <div class="style-panel" id="vocabulary-list"></div>
           <template id="book-icon"><span class="style-icon"><svg aria-hidden="true" class="icon"><use href="#i-book"/></svg></span></template>

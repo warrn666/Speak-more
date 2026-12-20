@@ -180,6 +180,11 @@ test("引导与设置链接返回能在浏览器独立加载的设置页", async
     assert.match(html, /新建词典/);
     assert.match(html, /标准写法/);
     assert.match(html, /添加听错写法/);
+    assert.match(html, /按添加时间/);
+    assert.match(html, /按命中次数/);
+    assert.match(html, /每次都送/);
+    assert.match(html, /相关时才送/);
+    assert.match(html, /最近命中/);
     assert.match(html, /清除最近听写/);
     assert.match(html, /提交纠正/);
     assert.match(html, /待记录的纠错/);
@@ -329,7 +334,7 @@ test("听写随当前预设组合语气、句号、列表、压缩、反引号�
 });
 
 test("组合风格在五条指令后追加补充要求，优先级受保持原意约束，完整提示词与实际请求一致", async (t) => {
-  const app = await boot(t);
+  const app = await boot(t, { variables: { BAILIAN_API_KEY: "bl-good", FAKE_TRANSCRIPT: "看看 Speak More" } });
   const call = await session(app.opened()[0]);
   const styles = settingsAction(call, "style");
   await app.cli("dict", "add", "SpeakMore");
@@ -383,6 +388,8 @@ test("有最近听写时试一试用转写原文，不用成品", async (t) => {
   assert.match(app.requests().at(-1).body.messages.at(-1).content, /<原文>\n嗯明天见\n<\/原文>/);
 });
 
+const unusedEntry = { hitCount: 0, lastHitAt: null, alwaysSent: true };
+
 test("旧词典只迁移一次，原有词条保留顺序，命令行与设置共用「我的词条」", async (t) => {
   const app = await boot(t, { initialConfig: { "vocabulary.json": { terms: [" Runzo ", "runzo", "埋点"] } } });
   const legacy = join(app.configDir, "vocabulary.json");
@@ -391,14 +398,14 @@ test("旧词典只迁移一次，原有词条保留顺序，命令行与设置�
   assert.equal(items.length, 1);
   assert.equal(items[0].name, "我的词条");
   assert.deepEqual(items[0].entries, [
-    { standard: "Runzo", misheard: [] },
-    { standard: "埋点", misheard: [] },
+    { ...unusedEntry, standard: "Runzo", misheard: [] },
+    { ...unusedEntry, standard: "埋点", misheard: [] },
   ]);
   writeFileSync(legacy, JSON.stringify({ terms: ["旧数据"] }));
   await app.cli("dict", "add", "KDE");
   const [book] = (await dictionaries("list")).items;
   assert.equal(book.id, items[0].id);
-  assert.deepEqual(book.entries, [{ standard: "KDE", misheard: [] }, ...items[0].entries]);
+  assert.deepEqual(book.entries, [{ ...unusedEntry, standard: "KDE", misheard: [] }, ...items[0].entries]);
   assert.match(await app.cli("dict"), /我的词条.*KDE.*Runzo.*埋点/s);
 });
 
@@ -442,13 +449,13 @@ test("同一本词典的标准写法不重复，编辑可单删听错写法，�
     assert.ok((await books("saveEntry", { id, ...invalid }, 400)).error);
   const list = async () => (await books("list")).items[0].entries;
   assert.deepEqual(await list(), [
-    { standard: "KDE", misheard: [] },
-    { standard: "GitHub", misheard: ["吉特哈布", "吉哈布"] },
+    { ...unusedEntry, standard: "KDE", misheard: [] },
+    { ...unusedEntry, standard: "GitHub", misheard: ["吉特哈布", "吉哈布"] },
   ]);
   await books("saveEntry", { id, previous: "GitHub", standard: "GitHub Actions", misheard: ["吉哈布"] });
   await books("deleteEntry", { id, previous: "KDE" });
-  assert.deepEqual(await list(), [{ standard: "GitHub Actions", misheard: ["吉哈布"] }]);
-  assert.deepEqual((await books("list")).items[1].entries, [{ standard: "GitHub", misheard: [] }]);
+  assert.deepEqual(await list(), [{ ...unusedEntry, standard: "GitHub Actions", misheard: ["吉哈布"] }]);
+  assert.deepEqual((await books("list")).items[1].entries, [{ ...unusedEntry, standard: "GitHub", misheard: [] }]);
 });
 
 test("听写按场景挂的专有词典去重，转写只收标准写法，润色按上下文判断，贴字不替换听错写法", async (t) => {
@@ -473,7 +480,8 @@ test("听写按场景挂的专有词典去重，转写只收标准写法，润�
   assert.doesNotMatch(JSON.stringify(asr.body), /明天见|明添健/);
   const [system, user] = polish.body.messages;
   assert.equal(system.role, "system");
-  assert.match(system.content, /用户词典.*\n明天健（常被听成：明天见、明添健）\nKDE\n小周\n.*按上下文判断/s);
+  assert.match(system.content, /用户词典.*\n明天健（常被听成：明天见、明添健）\n.*按上下文判断/s);
+  assert.doesNotMatch(system.content, /KDE|小周/);
   assert.match(user.content, /<原文>\n嗯明天见\n/);
   const styles = settingsAction(call, "style");
   assert.equal((await styles("prompt")).prompt, system.content);
@@ -489,18 +497,18 @@ test("百炼热词按标准写法的长度挑选，润色预算计入听错写�
   const {
     items: [{ id }],
   } = await books("list");
-  await books("saveEntry", { id, standard: "GitHub", misheard: ["吉特哈布"] });
-  await books("saveEntry", { id, standard: "字".repeat(16) });
+  await books("saveEntry", { id, standard: "GitHub", misheard: ["吉特哈布", "明天"] });
+  await books("saveEntry", { id, standard: "字".repeat(16), misheard: ["天见"] });
   await books("saveEntry", {
     id,
     standard: "KDE",
-    misheard: Array.from({ length: 65 }, (_, i) => "听".repeat(47) + i),
+    misheard: ["明天见", ...Array.from({ length: 65 }, (_, i) => "听".repeat(47) + i)],
   });
   const [system] = await dictateMessages(app);
   const audio = app.requests().at(-2).body;
   assert.deepEqual(audio.parameters.vocabulary, { KDE: 4, GitHub: 4 });
   assert.doesNotMatch(JSON.stringify(audio), /吉特哈布|听听/);
-  assert.match(system.content, /字{16}\nGitHub（常被听成：吉特哈布）/);
+  assert.match(system.content, /字{16}（常被听成：天见）\nGitHub（常被听成：吉特哈布、明天）/);
   assert.doesNotMatch(system.content, /KDE|听听/);
 });
 
@@ -676,7 +684,9 @@ test("启动时上次场景已不存在，托盘和设置页均回到列表第�
 });
 
 async function scenePair(t, options) {
-  const app = await boot(t, options);
+  const app = await boot(t, {
+    variables: { BAILIAN_API_KEY: "bl-good", FAKE_TRANSCRIPT: "日常词 Plasma 和 KDE", ...options?.variables },
+  });
   const call = await session(app.opened()[0]);
   const scene = settingsAction(call, "scene");
   const books = settingsAction(call, "vocabulary");
@@ -1162,7 +1172,7 @@ test("纠正返回无效 JSON、缺字段或编造的词时不提出纠错，不
 });
 
 test("纠正加入按听写场景的收录词典，改名切换后仍合并已有标准写法，下一次听写立即生效", async (t) => {
-  const { app, books, scene, correct, submit, api } = await correctionApp(t);
+  const { app, books, scene, correct, submit, api } = await correctionApp(t, undefined, { FAKE_TRANSCRIPT: heard });
   const {
     current,
     items: [first],
@@ -1185,8 +1195,8 @@ test("纠正加入按听写场景的收录词典，改名切换后仍合并已�
   } = await books("list");
   assert.deepEqual(other.entries, []);
   assert.deepEqual(updated.entries, [
-    { standard: "React", misheard: ["瑞克特"] },
-    { standard: "Kube", misheard: ["库伯", "酷伯"] },
+    { ...unusedEntry, standard: "React", misheard: ["瑞克特"] },
+    { ...unusedEntry, standard: "Kube", misheard: ["库伯", "酷伯"] },
   ]);
   await scene("select", { id: second.id });
   const [system] = await dictateMessages(app);
@@ -1228,7 +1238,9 @@ test("纠正记录默认那次的收录词典，待处理可编辑、换词典�
   const item = pending.find((item) => item.standard === "Kube");
   const pair = { standard: "Kubernetes", misheard: "酷伯内提斯" };
   await correct("accept", { id: item.id, pair, collection: first.collection });
-  assert.deepEqual((await books("list")).items[0].entries, [{ standard: pair.standard, misheard: [pair.misheard] }]);
+  assert.deepEqual((await books("list")).items[0].entries, [
+    { ...unusedEntry, standard: pair.standard, misheard: [pair.misheard] },
+  ]);
   const left = (await correct("list")).pending;
   assert.equal(left.length, 1);
   await correct("delete", { id: left[0].id });
@@ -1358,7 +1370,7 @@ test("纠正热键匹配更像的较早听写，逐对加入原收录词典、�
   assert.equal(pending[0].collection, original.collection);
   const { items } = await books("list");
   assert.deepEqual(items.find((book) => book.id === original.collection).entries, [
-    { standard: "飞书", misheard: ["飞输"] },
+    { ...unusedEntry, standard: "飞书", misheard: ["飞输"] },
   ]);
 });
 
@@ -1608,6 +1620,10 @@ test("英文界面使用对应的跟手键名、纠正提示、能力等级和�
   });
   const api = await session(app.opened()[0]);
   const data = await (await api()).json();
+  const books = settingsAction(api, "vocabulary");
+  const [empty] = (await books("list")).items;
+  assert.equal(empty.countLabel, "0 entries");
+  assert.equal((await books("saveEntry", { id: empty.id, standard: "Claude" })).items[0].countLabel, "1 entry");
   if (process.platform === "linux") assert.equal(data.followMode.label, "Right Alt");
   else assert.equal(data.followMode, undefined);
   assert.equal(data.capabilities.selection.level, "primary");
@@ -1617,6 +1633,70 @@ test("英文界面使用对应的跟手键名、纠正提示、能力等级和�
   assert.match((await app.until("bar", "notice")).message, /select the corrected text/i);
   app.send({ event: "binding", action: "switchScene", down: true });
   assert.match((await app.until("bar", "done")).message, /Switched to/);
+});
+
+test("未送给模型的词条在成品里重复出现只命中一次，下一次优先转写，命中数据留在本机", async (t) => {
+  const terms = [...Array.from({ length: 350 }, (_, i) => `项目${i}`), "Claude", "明天见"];
+  const app = await boot(t, {
+    initialConfig: { "vocabulary.json": { terms } },
+    variables: { BAILIAN_API_KEY: "bl-good", FAKE_POLISH: "Claude 和 Claude" },
+  });
+  const books = await dictionaryApi(app);
+  const start = Date.now();
+  await dictateMessages(app);
+  for (const request of app.requests().slice(-2))
+    assert.doesNotMatch(JSON.stringify(request.body.messages[0]), /Claude/);
+  const [hit, original] = (await books("list")).items[0].entries.slice(-2);
+  assert.equal(hit.hitCount, 1);
+  assert.ok(hit.lastHitAt >= start && hit.lastHitAt <= Date.now());
+  assert.equal(original.hitCount, 0);
+  await dictateMessages(app);
+  assert.match(app.requests().at(-2).body.messages[0].content[0].text, /^Claude，/);
+  assert.doesNotMatch(JSON.stringify(app.requests()), /hitCount|lastHitAt|recentHits/);
+  assert.equal((await books("list")).items[0].entries.at(-2).hitCount, 2);
+});
+
+test("专有词典生效状态按当前场景共用转写预算，切换模型后按单词上限重算", async (t) => {
+  const book = (id, terms) => ({ id, name: id, entries: terms.map((standard) => ({ standard, misheard: [] })) });
+  const long = "甲".repeat(16);
+  const filler = Array.from({ length: 20 }, (_, i) => "乙".repeat(48) + String(i).padStart(2, "0"));
+  const app = await boot(t, {
+    initialConfig: {
+      "dictionaries.json": {
+        items: [book("a", [long, ...filler]), book("b", ["KDE", "用于检验转写字数上限的长词条"])],
+      },
+    },
+  });
+  const call = await session(app.opened()[0]);
+  const books = settingsAction(call, "vocabulary");
+  const status = async () => {
+    const {
+      items: [first, second],
+    } = await books("list");
+    return [first.entries[0], ...second.entries].map((entry) => entry.alwaysSent);
+  };
+  assert.deepEqual(await status(), [true, true, false]);
+  assert.equal((await call({ settings: { transcriber: "bailian/qwen-audio-3.1-asr-flash" } })).status, 200);
+  assert.deepEqual(await status(), [false, true, true]);
+});
+
+test("专有词典默认按添加时间，按命中次数的选择在重启后保留，切回添加时间后重新打开仍生效", {
+  timeout: 8000,
+}, async (t) => {
+  const app = await boot(t);
+  const books = await dictionaryApi(app);
+  assert.equal((await books("list")).sort, "added");
+  await books("sort", { sort: "hits" });
+  const next = await boot(t, { initialConfigDir: app.configDir });
+  await next.cli("settings");
+  const reopened = await dictionaryApi(next);
+  assert.equal((await reopened("list")).sort, "hits");
+  await reopened("sort", { sort: "invalid" }, 400);
+  assert.equal((await reopened("list")).sort, "hits");
+  await reopened("sort", { sort: "added" });
+  await next.cli("settings");
+  const again = settingsAction(await session(next.opened().at(-1)), "vocabulary");
+  assert.equal((await again("list")).sort, "added");
 });
 
 test("锁定开始听写时的窗口默认开启，关闭后保存并从下次听写恢复普通贴字", async (t) => {

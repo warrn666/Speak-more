@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { findLocale } from "../i18n/index.mjs";
 import { browserCommand, supportsFollowMode } from "../platform.mjs";
 import { findTheme } from "../themes/index.mjs";
 import { createSettingsApi } from "./settings-api.mjs";
@@ -10,7 +11,9 @@ import { createSettingsApi } from "./settings-api.mjs";
 const token = () => randomBytes(32).toString("base64url");
 
 // 单次响应带齐静态资源，会话只保留在页面中，无需给其他回环端口发 Cookie。
-function renderPage({ theme, platform }, nonce, session) {
+function renderPage({ theme, platform, say }, nonce, session) {
+  const locale = say.locale;
+  const labels = findLocale(locale).messages.vocabulary.relevance;
   const follow = supportsFollowMode(platform);
   const read = (name) => readFileSync(new URL(`../renderer/settings/${name}`, import.meta.url), "utf8");
   const colors = findTheme(theme).window;
@@ -31,7 +34,8 @@ ${read("recent.css")}
 ${read("correction.css")}
 ${read("usage.css")}`;
   const logo = readFileSync(new URL("../../assets/icon.svg", import.meta.url), "utf8");
-  const script = `${read("privacy.mjs")}\n${read("page.mjs")}
+  const script = `const vocabularyLabels = ${JSON.stringify({ ...labels, locale }).replaceAll("<", "\\u003c")};
+${read("privacy.mjs")}\n${read("page.mjs")}
 ${follow ? read("follow.mjs") : ""}
 ${read("styles.mjs")}
 ${read("vocabulary.mjs")}

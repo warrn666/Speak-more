@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fitTerms, PROMPT_VOCABULARY, VOCABULARY_KINDS, vocabularySupport } from "../../src/vocabulary/support.mjs";
+import {
+  fitPromptTerms,
+  fitTerms,
+  PROMPT_VOCABULARY,
+  VOCABULARY_KINDS,
+  vocabularySupport,
+} from "../../src/vocabulary/support.mjs";
 
 test("做法只有三种：写进提示词、作为上下文、热词；写错了当场报错", () => {
   assert.deepEqual(VOCABULARY_KINDS, ["prompt", "context", "hotwords"]);
@@ -47,4 +53,32 @@ test("挑词：表情、扩展区汉字一个按 4 个字算（本机 Qwen3 的�
   const support = vocabularySupport("hotwords", { maxChars: 9 });
   // "𠮷野" 算 5，"😀" 算 4：5 + 分隔 1 + 4 = 10 放不下；"ab" 2 → 5 + 1 + 2 = 8 放得下
   assert.deepEqual(fitTerms(["𠮷野", "😀", "ab"], support), ["𠮷野", "ab"]);
+});
+
+test("润色优先字面相符的词条，再按无声调拼音匹配标准写法和听错写法，排除无关词", () => {
+  const entries = [
+    "飞书",
+    "飞行",
+    "北京",
+    { standard: "Claude", misheard: ["克劳德"] },
+    { standard: "GitHub", misheard: ["吉哈布"] },
+    "SpeakMore",
+  ];
+  assert.deepEqual(fitPromptTerms(entries, "用飞输和克劳的看看吉哈布里的 Speak More"), [
+    "GitHub（常被听成：吉哈布）",
+    "SpeakMore",
+    "飞书",
+    "Claude（常被听成：克劳德）",
+  ]);
+});
+
+test("没有听错写法也可从中文音译找到 Claude，不拿短缩写或隔开的读音凑词", () => {
+  assert.deepEqual(fitPromptTerms(["AI", "KDE", "Claude", "Runzo"], "克劳的和润，佐"), ["Claude"]);
+});
+
+test("润色优先保留字面匹配，300 条内再选相差一字的长词，不把相近短词一并送出", () => {
+  const exact = Array.from({ length: 299 }, (_, i) => `T${i}`);
+  const selected = fitPromptTerms(["专属卡", "专有词典", "专用词典", ...exact], `专属词典 ${exact.join(" ")}`);
+  assert.equal(selected.length, 300);
+  assert.equal(selected.at(-1), "专有词典");
 });

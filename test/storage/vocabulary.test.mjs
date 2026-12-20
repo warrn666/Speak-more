@@ -233,6 +233,96 @@ test("读要导入的文件：UTF-8、带 BOM 的 UTF-16、GBK 都认；不是�
   await assert.rejects(readImportFile(join(dir, "nope.csv")), said(/读不出 .*nope\.csv：文件不存在/));
 });
 
+test("每本专有词典可收 5000 条，再加一条提示已满", () => {
+  const vocabulary = openBooks();
+  vocabulary.importTerms(Array.from({ length: 4999 }, (_, i) => `词${i}`));
+  vocabulary.add("末条");
+  assert.equal(openBooks().terms().length, 5000);
+  assert.throws(() => vocabulary.add("超额"), said(/5000/));
+});
+
+test("旧词条按成品的标准写法命中，每次听写只记一次，更新听错写法保留累计和最近时间", () => {
+  const entries = [
+    { standard: "Claude", misheard: ["克劳的"] },
+    { standard: "KDE", misheard: ["桌面"] },
+  ];
+  writeFileSync(file, JSON.stringify({ items: [{ id: "book", name: "开发", entries }] }));
+  const vocabulary = openBooks();
+  vocabulary.recordHits(["book"], "Claude 和 Claude，桌面", 1000);
+  openBooks().recordHits(["book"], "Claude", 2000);
+  vocabulary.addCorrection("book", { standard: "Claude", misheard: "克劳德" });
+  assert.deepEqual(stored(), [
+    { standard: "Claude", misheard: ["克劳的", "克劳德"], hitCount: 2, lastHitAt: 2000 },
+    entries[1],
+  ]);
+  assert.deepEqual(vocabulary.forDictation(["book"])[0], { standard: "Claude", misheard: ["克劳的", "克劳德"] });
+});
+
+test("转写先看近 30 天命中次数，同次数最近命中的在前，过期后仍有累计次数", () => {
+  const day = 86400000;
+  const now = 100 * day;
+  writeFileSync(legacy, JSON.stringify(["甲", "乙", "丙", "丁"]));
+  const vocabulary = openBooks();
+  const [{ id }] = vocabulary.list().items;
+  const hit = (text, ago) => vocabulary.recordHits([id], text, now - ago);
+  hit("甲", 31 * day);
+  hit("甲", 30 * day + 1);
+  hit("丁", 30 * day);
+  hit("丁", 20 * day);
+  hit("乙", day);
+  hit("丙", 1);
+  assert.deepEqual(
+    openBooks()
+      .forDictation([id], now)
+      .map((entry) => entry.standard),
+    ["丁", "丙", "乙", "甲"],
+  );
+  assert.equal(stored()[0].hitCount, 2);
+});
+
+test("新词条在添加后 7 天内优先，之后按命中排序，词典本身仍按添加时间", (t) => {
+  const now = Date.UTC(2026, 11, 20);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  writeFileSync(legacy, JSON.stringify(["旧词"]));
+  const vocabulary = openBooks();
+  const [{ id }] = vocabulary.list().items;
+  vocabulary.recordHits([id], "旧词");
+  vocabulary.add("新词");
+  const first = () => openBooks().forDictation([id])[0].standard;
+  t.mock.timers.tick(7 * 86400000 - 1);
+  assert.equal(first(), "新词");
+  t.mock.timers.tick(1);
+  assert.equal(first(), "旧词");
+  assert.deepEqual(vocabulary.terms(), ["新词", "旧词"]);
+});
+
+test("含拉丁字母的标准写法忽略大小写，整段两侧不能有拉丁字母或数字，中文词条仍按出现命中", () => {
+  const vocabulary = openBooks();
+  vocabulary.importTerms(["AI", "Claude", "Claude Code", "GitHub Actions", "C++", "Café", "飞书"]);
+  const [{ id }] = vocabulary.list().items;
+  const counts = () => stored().map((entry) => entry.hitCount ?? 0);
+  vocabulary.recordHits(
+    [id],
+    "PAID AI2 3AI xClaude Code Claude Code9 GitHub ActionsX 2GitHub Actions C++7 ÉCafé 我用飞书开会",
+  );
+  assert.deepEqual(counts(), [0, 1, 0, 0, 0, 0, 1]);
+  vocabulary.recordHits([id], "PAID (ai) claude、CLAUDE CODE，github actions、c++、CAFÉ，飞书飞书");
+  assert.deepEqual(counts(), [1, 2, 1, 1, 1, 1, 2]);
+});
+
+test("英文词条紧贴汉字或假名仍命中，紧贴拉丁字母或数字不命中", () => {
+  const vocabulary = openBooks();
+  vocabulary.importTerms(["Claude", "AI", "v2"]);
+  const [{ id }] = vocabulary.list().items;
+  const counts = () => stored().map((entry) => entry.hitCount ?? 0);
+  vocabulary.recordHits([id], "ClaudeCode PAID ÉClaude Claudeü 3v2 v20");
+  assert.deepEqual(counts(), [0, 0, 0]);
+  vocabulary.recordHits([id], "用Claude写代码");
+  assert.deepEqual(counts(), [1, 0, 0]);
+  vocabulary.recordHits([id], "カAIの版本是v2");
+  assert.deepEqual(counts(), [1, 1, 1]);
+});
+
 test("Windows 离线新建专有词典时，目录访问权限设置失败就不写入，修复后可重试", () => {
   const folder = join(dir, "SpeakMore");
   const target = join(folder, "dictionaries.json");

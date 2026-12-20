@@ -2,6 +2,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSy
 import { dirname } from "node:path";
 import { LocalizedError, msg } from "../i18n/index.mjs";
 import { hostPlatform, isWindows } from "../platform.mjs";
+import { fitTerms } from "../vocabulary/support.mjs";
 import {
   decodeImport,
   MAX_IMPORT_BYTES,
@@ -14,7 +15,7 @@ import {
 } from "../vocabulary/terms.mjs";
 import { restrictToOwner } from "./owner-only.mjs";
 
-// 新词条排在每本词典最前面，送给模型时优先。每次操作重新读，命令行和设置页共用一份数据。
+// 新词条排在每本词典最前面。每次操作重新读，命令行和设置页共用一份数据。
 const newBook = (name = "我的词条") => ({ id: crypto.randomUUID(), name, entries: [] });
 const standardOf = (entry) => entry.standard;
 
@@ -92,18 +93,56 @@ function dictionariesForDictation(items, ids) {
   });
 }
 
+const DAY = 86400000;
+const recentHits = (entry, now) => (entry.recentHits ?? []).filter((at) => at >= now - 30 * DAY && at <= now);
+
+// 整词边界只检查标准写法的两端，保留词条内部的空格和标点。
+function hitIn(text) {
+  const lower = text.toLowerCase();
+  return (standard) => {
+    if (!/\p{Script=Latin}/u.test(standard)) return text.includes(standard);
+    const word = standard.toLowerCase();
+    for (let i = lower.indexOf(word); i !== -1; i = lower.indexOf(word, i + 1)) {
+      if (/[\p{Script=Latin}\p{N}]$/u.test(lower.slice(0, i))) continue;
+      if (!/^[\p{Script=Latin}\p{N}]/u.test(lower.slice(i + word.length))) return true;
+    }
+    return false;
+  };
+}
+
+function priority(entry, now) {
+  return {
+    fresh: Number(entry.addedAt > now - 7 * DAY && entry.addedAt <= now),
+    count: recentHits(entry, now).length,
+    last: entry.lastHitAt ?? 0,
+  };
+}
+
+function comparePriority(a, b) {
+  return b.fresh - a.fresh || b.count - a.count || b.last - a.last;
+}
+
 // 同一标准写法保留先遇到的拼写，合并各词典的听错写法，不改变原词条。
-function mergedEntries(books) {
+function mergedEntries(books, now) {
   const entries = new Map();
   for (const book of books) {
-    for (const { standard, misheard } of book.entries) {
+    for (const entry of book.entries) {
+      const { standard, misheard } = entry;
       const key = termKey(standard);
       if (!entries.has(key)) entries.set(key, { standard, variants: new Map() });
-      const { variants } = entries.get(key);
+      const merged = entries.get(key);
+      // 跨词典重复的词取较高顺位，避免同一次听写重复加权。
+      if (now !== undefined) {
+        const rank = priority(entry, now);
+        if (!merged.rank || comparePriority(rank, merged.rank) < 0) merged.rank = rank;
+      }
+      const { variants } = merged;
       for (const term of misheard) variants.set(termKey(term), term);
     }
   }
-  return Array.from(entries.values(), ({ standard, variants }) => ({ standard, misheard: [...variants.values()] }));
+  const ordered = [...entries.values()];
+  if (now !== undefined) ordered.sort((a, b) => comparePriority(a.rank, b.rank));
+  return ordered.map(({ standard, variants }) => ({ standard, misheard: [...variants.values()] }));
 }
 
 function validateDictionaries(items, file) {
@@ -127,6 +166,16 @@ function validateDictionaries(items, file) {
       for (const variant of entry.misheard) unique(variant, variants);
     }
   }
+}
+
+// 逐次命中时间只用于本机排序。
+function listed(items) {
+  return {
+    items: items.map((book) => ({
+      ...book,
+      entries: book.entries.map(({ recentHits, addedAt, ...entry }) => entry),
+    })),
+  };
 }
 
 export function openVocabulary(file, legacyFile, { platform = hostPlatform, run } = {}) {
@@ -199,9 +248,11 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
       const term = checked(raw);
       variants.set(termKey(term), term);
     }
-    const entry = { standard, misheard: [...variants.values()] };
-    if (existing) book.entries[book.entries.indexOf(existing)] = entry;
-    else {
+    const entry = { standard, misheard: [...variants.values()], addedAt: existing ? existing.addedAt : Date.now() };
+    if (existing) {
+      if (existing.standard === standard) existing.misheard = entry.misheard;
+      else book.entries[book.entries.indexOf(existing)] = entry;
+    } else {
       if (roomOf(book.entries) === 0) throw new LocalizedError(msg("vocabulary.full", { max: MAX_TERMS }));
       book.entries.unshift(entry);
     }
@@ -214,7 +265,23 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
 
   return {
     /** 词典里的词，按先后。文件坏了抛 LocalizedError，不当成空词典 */
-    list: () => ({ items: read() }),
+    list: () => listed(read()),
+    forSettings(ids, support) {
+      const items = read();
+      const now = Date.now();
+      const sent = (books) => new Set(fitTerms(mergedEntries(books, now).map(standardOf), support));
+      const current = sent(dictionariesForDictation(items, ids));
+      // 未挂在当前场景的词典按单独使用时预览。
+      for (const book of items) {
+        const picked = ids.includes(book.id) ? current : sent([book]);
+        for (const entry of book.entries) {
+          entry.alwaysSent = picked.has(entry.standard);
+          entry.hitCount ??= 0;
+          entry.lastHitAt ??= null;
+        }
+      }
+      return { ...listed(items), activeBooks: ids };
+    },
     createDefault() {
       const items = read();
       const names = new Set(items.map((book) => termKey(book.name)));
@@ -246,7 +313,7 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
         book.entries.splice(book.entries.indexOf(entry), 1);
       } else throw new Error("无效的专有词典操作");
       write(items);
-      return { items };
+      return listed(items);
     },
     addCorrection(id, { standard, misheard }) {
       const items = read();
@@ -261,7 +328,24 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
       });
       write(items);
     },
-    forDictation: (ids) => mergedEntries(dictionariesForDictation(read(), ids)),
+    recordHits(ids, text, now = Date.now()) {
+      if (!text) return;
+      const matches = hitIn(text);
+      const items = read();
+      let changed = false;
+      for (const book of items) {
+        if (!ids.includes(book.id)) continue;
+        for (const entry of book.entries) {
+          if (!matches(entry.standard)) continue;
+          entry.hitCount = (entry.hitCount ?? 0) + 1;
+          entry.lastHitAt = now;
+          entry.recentHits = [...recentHits(entry, now), now];
+          changed = true;
+        }
+      }
+      if (changed) write(items);
+    },
+    forDictation: (ids, now = Date.now()) => mergedEntries(dictionariesForDictation(read(), ids), now),
     terms: () => mergedEntries(read()).map(standardOf),
 
     /** 加一个词，放在最前面。@returns 规整后的写法 */
@@ -334,7 +418,7 @@ export function openVocabulary(file, legacyFile, { platform = hostPlatform, run 
         );
       }
       if (fresh.length > 0) {
-        book.entries.unshift(...fresh.map((standard) => ({ standard, misheard: [] })));
+        book.entries.unshift(...fresh.map((standard) => ({ standard, misheard: [], addedAt: Date.now() })));
         write(items);
       }
       return fresh.length;

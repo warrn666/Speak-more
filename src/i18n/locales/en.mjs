@@ -440,6 +440,22 @@ export default {
   },
 
   vocabulary: {
+    entryCount: { one: "{count} entry", other: "{count} entries" },
+    relevance: {
+      byAdded: "By date added",
+      byHits: "By hits",
+      sort: "Sort entries",
+      always: "Always sent",
+      relevant: "When relevant",
+      status: "Delivery",
+      hits: "Hits",
+      lastHit: "Last hit",
+      never: "Never",
+      term: "Standard spelling",
+      misheard: "Misheard as",
+      local: "Hit data stays on this device",
+      preview: "Inactive in this scene · Preview for this dictionary alone",
+    },
     problems: {
       empty: "Enter a word",
       tooLong: "A word can have at most {max} characters",

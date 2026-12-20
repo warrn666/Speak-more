@@ -426,6 +426,22 @@ export default {
   },
 
   vocabulary: {
+    entryCount: { other: "{count} 个词条" },
+    relevance: {
+      byAdded: "按添加时间",
+      byHits: "按命中次数",
+      sort: "词条排序",
+      always: "每次都送",
+      relevant: "相关时才送",
+      status: "生效状态",
+      hits: "命中次数",
+      lastHit: "最近命中",
+      never: "从未命中",
+      term: "标准写法",
+      misheard: "听错写法",
+      local: "命中数据仅存本机",
+      preview: "未在当前场景启用 · 按单独使用预览",
+    },
     problems: {
       empty: "请输入一个词",
       tooLong: "一个词最多 {max} 个字",

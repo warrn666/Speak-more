@@ -6,8 +6,16 @@
 .entry-row {
   overflow-wrap: anywhere;
 }
-#vocabulary-hint {
-  margin: var(--space-2) 0 var(--space-6);
+#vocabulary-tools {
+  flex-wrap: wrap;
+  margin: var(--space-3) 0 var(--space-4);
+}
+:where(#vocabulary-hint) small {
+  display: block;
+}
+#vocabulary-sort label {
+  width: auto;
+  padding-inline: var(--space-4);
 }
 #vocabulary-error:not(:empty) {
   margin-bottom: var(--space-4);
@@ -35,10 +43,29 @@
 }
 .entry-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 8rem;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 3.5rem 8.5rem 8rem;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) 0;
+}
+.entry-status {
+  color: var(--ink-2);
+  font-size: var(--text-micro);
+}
+.entry-status.always {
+  color: var(--primary);
+  font-weight: var(--weight-medium);
+}
+.entry-count,
+.entry-last {
+  font-variant-numeric: tabular-nums;
+}
+.entry-count,
+.entry-heading > :nth-child(3) {
+  text-align: center;
+}
+.entry-count small {
+  display: none;
 }
 .entry-row + .entry-row {
   border-top: 1px solid var(--line);
@@ -93,9 +120,34 @@
   #vocabulary .style-actions {
     grid-column: 1 / -1;
   }
-  .entry-row {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+@media (max-width: 44rem), (min-width: 56rem) and (max-width: 63rem) {
+  .entry-heading {
+    display: none;
+  }
+  .entry-row:not(.entry-heading) {
+    grid-template-columns: auto auto 1fr;
     gap: var(--space-2);
+  }
+  .entry-heading + .entry-row {
+    border-top: 0;
+  }
+  .entry-row .style-info {
+    grid-column: 1 / 3;
+  }
+  #vocabulary .entry-row .style-actions {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .entry-count {
+    font-size: var(--text-micro);
+  }
+  .entry-count small {
+    display: inline;
+    margin-right: var(--space-1);
+  }
+  .entry-last {
+    text-align: right;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
