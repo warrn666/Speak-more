@@ -1632,6 +1632,35 @@ test("dict import：列出无效行，取消不写入，确认后按文件顺序
   assert.match(missing.output.err, /nope\.csv/);
 });
 
+test("dict restore 默认恢复第一本，取消不消耗备份，确认后只能恢复一次", async () => {
+  const file = join(dir, "words.csv");
+  writeFileSync(file, "新词");
+  await harness().speakmore("dict", "add", "旧词");
+  assert.equal(await harness().speakmore("dict", "import", file, "--yes"), 0);
+  const declined = harness({ confirms: [false] });
+  assert.equal(await declined.speakmore("dict", "restore"), 1);
+  assert.match(declined.confirmed[0], /恢复.*我的词条.*命中/);
+  assert.deepEqual(await storedTerms(), ["新词"]);
+  const accepted = harness({ confirms: [true] });
+  assert.equal(await accepted.speakmore("dict", "restore"), 0);
+  assert.match(accepted.output.out, /已恢复.*我的词条/);
+  assert.deepEqual(await storedTerms(), ["旧词"]);
+  const again = harness();
+  assert.equal(await again.speakmore("dict", "restore", "--yes"), 1);
+  assert.match(again.output.err, /没有可恢复的备份/);
+});
+
+test("dict restore 三种语言的帮助和用法都列出 --book、--yes，拒绝文件名和 --new", async () => {
+  for (const locale of ["zh-CN", "zh-TW", "en"]) {
+    const { speakmore, output } = harness({ locale });
+    assert.equal(await speakmore("help"), 0);
+    assert.match(output.out, /speakmore dict restore .*--book.*--yes/);
+    assert.equal(await speakmore("dict", "restore", "--new", "项目"), 2);
+    assert.match(output.err, /speakmore dict restore .*--book.*--yes/);
+    assert.equal(await speakmore("dict", "restore", "file.csv"), 2);
+  }
+});
+
 test("dict import：GBK 存的 CSV（中文 Windows 上 Excel 的默认）照样认；不是文本的文件不导", async () => {
   const gbk = join(dir, "gbk.csv");
   // "埋点,备注" 的 GBK

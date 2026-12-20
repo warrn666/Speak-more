@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createAutostart } from "../../src/app/autostart.mjs";
 import { startFromMenu } from "../../src/app/desktop-service.mjs";
+import { createTranslator } from "../../src/i18n/index.mjs";
 
 function homeFor(t) {
   const home = mkdtempSync(join(tmpdir(), "sm-"));
@@ -86,9 +87,24 @@ test("Windows 未注册启动项时显示关闭，写入失败时不保存错误
   });
   await service.ready;
   assert.deepEqual(service.state, { autostart: false, autostartError: "" });
-  assert.match(await service.set(true), /Windows/);
+  const problem = await service.set(true);
+  assert.match(createTranslator("en").text(problem), /Windows startup/i);
+  assert.match(createTranslator("zh-CN").text(service.state.autostartError), /Windows 登录启动项/);
   assert.equal(service.state.autostart, false);
   assert.equal(existsSync(file), false);
+});
+
+test("登录启动状态读取失败和设置失败可以按界面语言显示", async (t) => {
+  const service = createAutostart(join(homeFor(t), "settings.json"), false, {
+    platform: "linux",
+    async run() {
+      throw new Error("systemctl failed");
+    },
+  });
+  const en = createTranslator("en");
+  await service.ready;
+  assert.match(en.text(service.state.autostartError), /read.*login/i);
+  assert.match(en.text(await service.set(true)), /systemd user service/);
 });
 
 test("从菜单启动仅拉起当前会话，Linux 使用用户单元，其他平台启动常驻进程", async () => {

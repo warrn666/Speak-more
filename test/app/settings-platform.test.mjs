@@ -53,6 +53,12 @@ test("设置向导只提供当前系统和语言的麦克风排查提示", async
   }
 });
 
+test("场景未挂词典时，英文设置页说明将新建的收录词典名称", async (t) => {
+  const { args } = await openSettings(t, "linux", "en");
+  const html = await (await fetch(args.at(-1))).text();
+  assert.ok(html.includes("create “我的词条”"));
+});
+
 test("只有 Linux 的设置页提供跟手模式入口和控件", async (t) => {
   for (const platform of ["linux", "darwin", "win32"]) {
     const { args } = await openSettings(t, platform);
@@ -67,8 +73,12 @@ test("只有 Linux 的设置页提供跟手模式入口和控件", async (t) => 
 });
 
 test("macOS 和 Windows 不接受跟手模式设置，转写运行库缺失时不提示执行终端命令", async (t) => {
-  for (const platform of ["darwin", "win32"]) {
-    const { args } = await openSettings(t, platform);
+  for (const [platform, locale, unavailable, install] of [
+    ["darwin", "zh-CN", /不支持/, /重新安装/],
+    ["win32", "zh-CN", /不支持/, /重新安装/],
+    ["win32", "en", /does not support/i, /reinstall SpeakMore/i],
+  ]) {
+    const { args } = await openSettings(t, platform, locale);
     const url = args.at(-1);
     const html = await (await fetch(url)).text();
     const session = html.match(/name="session" content="([^"]+)"/)[1];
@@ -80,9 +90,9 @@ test("macOS 和 Windows 不接受跟手模式设置，转写运行库缺失时�
       });
       return response.json();
     };
-    assert.match((await post({ followMode: { enabled: true } })).error, /不支持/);
+    assert.match((await post({ followMode: { enabled: true } })).error, unavailable);
     const result = await post({ local: { action: "list" } });
-    assert.match(result.install, /重新安装/);
+    assert.match(result.install, install);
     assert.equal(result.installIsCommand, false);
   }
 });

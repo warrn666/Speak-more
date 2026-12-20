@@ -96,12 +96,42 @@ test("预览不写入，确认后按文件覆盖，标准写法未变的保留�
   assert.deepEqual(stored(), [
     { standard: "新词", misheard: [] },
     { standard: "Claude", misheard: ["克劳的"], hitCount: 1, lastHitAt: 1000 },
-    { standard: "ABC", misheard: [] },
+    { standard: "ABC", misheard: [], hitCount: 1, lastHitAt: 1000 },
   ]);
   assert.equal(openBooks().list().items[0].canRestore, true);
   openBooks().restoreBook(id);
   assert.deepEqual(stored(), before);
   assert.ok(!books.list().items[0].canRestore);
+});
+
+test("覆盖只改大小写或全半角时保留命中和原添加时间，不重启 7 天优先期", (t) => {
+  const now = Date.UTC(2026, 11, 20);
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const books = openBooks();
+  const id = importTerms(books, ["Claude", "ABC"]);
+  books.recordHits([id], "Claude ABC");
+  t.mock.timers.tick(7 * 86400000);
+  const input = { id, text: "claude\nＡＢＣ\n新词" };
+  const { added, deleted, changed, revision } = books.previewImport(input);
+  assert.deepEqual({ added, deleted, changed }, { added: 1, deleted: 0, changed: 2 });
+  books.importBook(input, revision);
+  assert.deepEqual(stored(), [
+    { standard: "claude", misheard: [], hitCount: 1, lastHitAt: now },
+    { standard: "ＡＢＣ", misheard: [], hitCount: 1, lastHitAt: now },
+    { standard: "新词", misheard: [] },
+  ]);
+  assert.equal(books.forDictation([id])[0].standard, "新词");
+});
+
+test("预览忽略听错写法的顺序，仍统计写法变动，导入采用文件顺序", () => {
+  const books = openBooks();
+  const id = importTerms(books, ["Claude,克劳德,克劳的"]);
+  const input = { id, text: "Claude,克劳的,克劳德" };
+  const { changed, revision } = books.previewImport(input);
+  assert.equal(changed, 0);
+  assert.equal(books.previewImport({ id, text: "Claude,克劳德,克劳得" }).changed, 1);
+  books.importBook(input, revision);
+  assert.deepEqual(stored()[0].misheard, ["克劳的", "克劳德"]);
 });
 
 function importTerms(books, terms) {

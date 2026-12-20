@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { findLocale } from "../i18n/index.mjs";
 import { browserCommand, supportsFollowMode } from "../platform.mjs";
 import { findTheme } from "../themes/index.mjs";
-import { dictionaryFile, MAX_IMPORT_BYTES } from "../vocabulary/terms.mjs";
+import { DEFAULT_BOOK_NAME, dictionaryFile, MAX_IMPORT_BYTES } from "../vocabulary/terms.mjs";
 import { createSettingsApi } from "./settings-api.mjs";
 import { microphoneProblem } from "./setup-state.mjs";
 
@@ -22,6 +22,7 @@ function renderPage({ theme, platform, say }, nonce, session) {
   ]);
   const labels = {
     ...relevance,
+    defaultBookHint: say("vocabulary.defaultBookHint", { name: DEFAULT_BOOK_NAME }),
     locale,
     transfer: {
       ...transfer,

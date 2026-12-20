@@ -109,6 +109,16 @@ export default {
     failed: "Correction failed. Try again.",
     saveFailed: "The correction was not saved. Try again.",
   },
+  autostart: {
+    readFailed: "Could not read the launch at login setting.",
+    launchAgent: "Could not change launch at login. Check the LaunchAgent.",
+    windows: "Could not change launch at login. Check the Windows startup entry.",
+    systemd: "Could not change launch at login. Check the systemd user service.",
+  },
+  clipboard: {
+    copied: "Text copied. Paste it manually.",
+    copyFailed: "Could not copy the text. Retrieve it from Recent Dictations.",
+  },
   targetWindow: {
     copied: "Could not confirm delivery. Text copied. Paste it manually.",
     copyFailed: "Could not confirm delivery or copy the text. Retrieve it from Recent Dictations.",
@@ -316,6 +326,8 @@ export default {
     "traditional-tw": "Traditional (Taiwan)",
   },
   localModels: {
+    unsupportedPlatform: "Local transcription is not supported on {platform}-{arch}.",
+    missingRuntime: "The local transcription runtime @transcribe-cpp/{name} is missing. Reinstall {product}.",
     tags: {
       "apple-silicon": "suits Apple silicon",
       "windows-x64": "suits Windows",
@@ -491,6 +503,9 @@ export default {
       instructions:
         'Find proper names, product names and technical terms in this project’s source code and documentation that are easy to mishear during dictation. Deduplicate them using the project’s standard spelling, preserving case and punctuation. Output only JSON for one SpeakMore dictionary with format "speakmore-dictionary" and version 1. Each item in entries has a standard spelling in standard and an array of commonly misheard strings in misheard. Use an empty array when unsure. Include at most 5000 entries and 50 characters per spelling. Omit hit data, secrets and personal information. Example',
     },
+    defaultBookHint: "If no dictionary is selected, saving will create “{name}” for corrections.",
+    noTranscription:
+      "The current transcription model doesn't accept a word list. Only relevant entries are sent for polishing.",
     relevance: {
       byAdded: "By date added",
       byHits: "By hits",
@@ -513,6 +528,7 @@ export default {
     duplicate: "“{term}” is already in the dictionary",
     full: "The dictionary is full ({max} words)",
     tooMany: "A dictionary holds up to {max} entries",
+    invalidSort: "Invalid entry sort order",
     invalidName: "Enter a unique dictionary name",
     previewAgain: "File or dictionary changed. Preview again",
     noEntries: "No valid entries",
@@ -577,6 +593,8 @@ export default {
                                 Export one dictionary as JSON (default: first dictionary, stdout)
   speakmore dict import <file> [--book <name> | --new <name>] [--yes]
                                 Preview JSON, CSV or text and replace the first or named dictionary, or create a new one. --yes skips confirmation
+  speakmore dict restore [--book <name>] [--yes]
+                                Restore entries and hits from before the last import for the first or named dictionary. The backup can be used once. --yes skips confirmation
   speakmore usage [--json]      Usage, tokens and model response times
   speakmore transcriber [<model>]
                                 List or switch transcription models
@@ -867,7 +885,7 @@ speakmore help     all commands`,
     },
     dict: {
       usage:
-        "Usage: speakmore dict [--json] | speakmore dict add|remove <word>… | speakmore dict export [<file>] [--book <name>] | speakmore dict import <file> [--book <name> | --new <name>] [--yes]",
+        "Usage: speakmore dict [--json] | speakmore dict add|remove <word>… | speakmore dict export [<file>] [--book <name>] | speakmore dict import <file> [--book <name> | --new <name>] [--yes] | speakmore dict restore [--book <name>] [--yes]",
       empty: "The dictionary is empty. Add words: speakmore dict add <word>…",
       header: {
         one: "{count} word in the dictionary ({file}, stored on this device only):",
@@ -882,6 +900,11 @@ speakmore help     all commands`,
       preview: "Added {added} · Deleted {deleted} · Changed {changed} · Duplicates {duplicates} · Invalid {invalid}",
       lines: "Invalid lines {numbers}",
       indices: "Invalid entry numbers {numbers}",
+      restoreNeedsConfirm: "Non-interactive restore requires --yes",
+      confirmRestore:
+        "Restore entries and hits for “{name}” to their state before the last import? This consumes the backup. [y/N] ",
+      restoreCancelled: "Restore cancelled",
+      restored: "Restored “{name}”",
       needsConfirm: "Non-interactive import requires --yes",
       confirm: "Confirm import? [y/N] ",
       cancelled: "Import cancelled",

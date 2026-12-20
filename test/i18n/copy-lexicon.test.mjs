@@ -50,7 +50,7 @@ test("桌面端的中文词条里没有词表里不再使用的说法", () => {
   const offenders = [];
   for (const [key, text] of strings(findLocale("zh-CN").messages)) {
     const glossary =
-      /^(cli\.usage\.|cli\.help$|customService\.|providers\.custom|settings\.describe\.custom|cli\.local\.transcriberUrlNeeded|correction\.)/;
+      /^(cli\.usage\.|cli\.help$|customService\.|providers\.custom|settings\.describe\.custom|cli\.local\.transcriberUrlNeeded|correction\.|vocabulary\.noTranscription$|localModels\.(unsupportedPlatform|missingRuntime)$)/;
     const terms = glossary.test(key) ? GLOSSARY_TERMS : RENAMED;
     for (const [word, instead] of terms) if (text.includes(word)) offenders.push(`${key}：「${word}」→ ${instead}`);
     if (OUT_OF_SCOPE.test(key)) continue;

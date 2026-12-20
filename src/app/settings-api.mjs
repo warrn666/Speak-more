@@ -66,7 +66,8 @@ export function createSettingsApi({
     const { transcriber, polish, bailianRegion, customTranscriberUrl, customPolishUrl } = service.route;
     const first = cloudTranscriberOf(transcriber)?.vendor ?? "local";
     return {
-      ...autostart.state,
+      autostart: autostart.state.autostart,
+      autostartError: say.text(autostart.state.autostartError),
       welcomeStep: welcomeStep(),
       audio,
       text,
@@ -108,7 +109,10 @@ export function createSettingsApi({
   async function localModels({ action, id }) {
     const installation = localAsrInstallation(packageDir, { platform, arch });
     const { install } = installation;
-    if (install) return action === "list" ? installation : { error: install };
+    if (install) {
+      const hint = say.text(install);
+      return action === "list" ? { ...installation, install: hint } : { error: hint };
+    }
     if (action !== "list" && !findModel(id)) return { error: "请选择本机转写模型" };
     if (action === "download") {
       const result = await models.download(id);
@@ -223,6 +227,7 @@ export function createSettingsApi({
         const cloud = cloudTranscriberOf(transcriber);
         const model = cloud ? cloudModelOf(findCloudTranscriber(cloud.vendor), cloud.model) : findModel(transcriber);
         const result = vocabulary.forSettings(scenes.active().dictionaries, model?.vocabulary);
+        result.transcriptionHint = model?.vocabulary ? "" : say("vocabulary.noTranscription");
         result.sort = readVocabularySort(settingsFile);
         for (const book of result.items) book.countLabel = say("vocabulary.entryCount", { count: book.entries.length });
         return result;
@@ -250,7 +255,7 @@ export function createSettingsApi({
     if (typeof body?.autostart === "boolean") {
       await autostart.ready;
       const error = await autostart.set(body.autostart);
-      return error ? { error } : read();
+      return error ? { error: say.text(error) } : read();
     }
     const { settings, keys: secrets = {} } = body ?? {};
     if (
