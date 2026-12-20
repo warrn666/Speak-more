@@ -140,10 +140,12 @@ test("热键装不上的、退回默认的：列进要补的，照样能用（�
     { action: "dictate", chord: ["Fn"], reason: msg("binding.notAvailable", { key: msg("keys.Fn.name") }) },
     { action: "dictate", fallback: [["AltRight"]] },
   ];
-  const summary = summarize({ ...allGood, hotkeys });
+  const summary = summarize({ ...allGood, hotkeys }, createTranslator("zh-CN", "darwin"));
   assert.equal(summary.ready, true);
   assert.equal(summary.blocker, null);
   assert.deepEqual(summary.missing, ["「听写」的 fn 用不了：这个系统上没有地球仪（fn）键", "「听写」先用默认的 右⌥"]);
+  const windows = summarize({ ...allGood, hotkeys }, createTranslator("zh-CN", "win32"));
+  assert.equal(windows.missing[1], "「听写」先用默认的 右 Alt");
   assert.deepEqual(summarize({ ...allGood, hotkeys: [] }).missing, []);
 });
 

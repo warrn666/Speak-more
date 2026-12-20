@@ -53,6 +53,13 @@ export default {
     PrintScreen: { name: "Print Screen 键", short: "Print Screen", keycap: "PrtSc" },
   },
 
+  winKeys: {
+    AltLeft: { name: "左 Alt 键", short: "左 Alt", keycap: "左 Alt" },
+    AltRight: { name: "右 Alt 键", short: "右 Alt", keycap: "右 Alt" },
+    MetaLeft: { name: "左 Win 键", short: "左 Win", keycap: "左 Win" },
+    MetaRight: { name: "右 Win 键", short: "右 Win", keycap: "右 Win" },
+  },
+
   chord: {
     named: "{first}+{second}",
     // Mac 的菜单里修饰键和键之间不加号；我们的键帽带左右，挨在一起不好认，空一格
@@ -193,6 +200,7 @@ export default {
     winShiftSwitch: "Ctrl+Shift、Alt+Shift 是 Windows 切换输入语言和键盘布局的快捷键",
     winF12: "Windows 把单独的 F12 留给调试器",
     winShiftF10: "Shift+F10 会打开右键菜单",
+    winLeftOnly: "Ctrl+C、Alt+Tab 等快捷键常从左边的修饰键按起，容易误触发。请换用右边的修饰键",
     leftOnly: "平时的快捷键多从左边的修饰键按起（⌘C、⇧⌘Z），绑了会频繁误触发：换右边的修饰键，或者加上 fn",
     tooMany: "一个动作最多 {count} 个组合",
     repeated: "这个组合写了两遍",

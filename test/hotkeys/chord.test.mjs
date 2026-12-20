@@ -4,8 +4,8 @@ import { chordKeycaps, chordName, chordString, chordText, parseChord } from "../
 import { LEGACY_HOTKEYS, legacyChord } from "../../src/hotkeys/legacy.mjs";
 import { createTranslator, problemOf } from "../../src/i18n/index.mjs";
 
-const zh = createTranslator("zh-CN");
-const en = createTranslator("en");
+const zh = createTranslator("zh-CN", "darwin");
+const en = createTranslator("en", "darwin");
 
 /** 写错了的话：抛出来的原因（英文） */
 const reasonOf = (text) => {
