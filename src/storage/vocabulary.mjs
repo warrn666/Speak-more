@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LocalizedError, msg } from "../i18n/index.mjs";
+import { hostPlatform, isWindows } from "../platform.mjs";
 import { fitTerms } from "../vocabulary/support.mjs";
 import {
   decodeImport,
@@ -12,6 +13,7 @@ import {
   termKey,
   termProblem,
 } from "../vocabulary/terms.mjs";
+import { restrictToOwner } from "./owner-only.mjs";
 
 // 新词条排在每本词典最前面。每次操作重新读，命令行和设置页共用一份数据。
 const newBook = (name = "我的词条") => ({ id: crypto.randomUUID(), name, entries: [] });
@@ -26,13 +28,13 @@ const RETRY_WAITS = [10, 20, 40, 80, 160, 250];
  * 把写好的临时文件换成正式的。Windows 上目标正被别的程序开着时会被拒（别的程序允许删除共享也一样），
  * 隔一会儿再试（graceful-fs 也是这么做的）；别的系统、别的错误照原样抛
  */
-export function replaceFile(from, to, { rename = renameSync, platform = process.platform, waits = RETRY_WAITS } = {}) {
+export function replaceFile(from, to, { rename = renameSync, platform = hostPlatform, waits = RETRY_WAITS } = {}) {
   for (let attempt = 0; ; attempt += 1) {
     try {
       rename(from, to);
       return;
     } catch (error) {
-      if (platform !== "win32" || attempt >= waits.length || !BUSY.has(error?.code)) throw error;
+      if (!isWindows(platform) || attempt >= waits.length || !BUSY.has(error?.code)) throw error;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waits[attempt]);
     }
   }
@@ -176,7 +178,10 @@ function listed(items) {
   };
 }
 
-export function openVocabulary(file, legacyFile) {
+export function openVocabulary(file, legacyFile, { platform = hostPlatform, run } = {}) {
+  // 离线 dict 可以先于主进程创建配置目录。首次写入或目录重建时先设置 ACL。
+  let aclReady = false;
+
   function read() {
     if (!existsSync(file)) {
       if (!legacyFile || !existsSync(legacyFile)) return [];
@@ -192,9 +197,15 @@ export function openVocabulary(file, legacyFile) {
   function write(items) {
     const temporary = `${file}.${process.pid}.tmp`;
     try {
-      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      const dir = dirname(file);
+      const created = mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (isWindows(platform) && (created || !aclReady)) {
+        aclReady = false;
+        restrictToOwner(dir, { platform, run });
+        aclReady = true;
+      }
       writeFileSync(temporary, `${JSON.stringify({ items }, null, 2)}\n`, { mode: 0o600 });
-      replaceFile(temporary, file);
+      replaceFile(temporary, file, { platform });
     } catch (error) {
       rmSync(temporary, { force: true });
       throw new LocalizedError(msg("vocabulary.unwritable", { file, reason: fileReason(error) }), { cause: error });

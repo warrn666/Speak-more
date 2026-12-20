@@ -6,6 +6,7 @@
 #include <functional>
 #include <linux/input.h>
 #include <map>
+#include <vector>
 
 // 全部键盘共用一个热键和一把虚拟键盘。device 在移除前保持不变。
 class FollowKeys {
@@ -109,4 +110,38 @@ private:
     std::map<int, std::bitset<KEY_CNT>> down;
     std::map<int, std::bitset<KEY_CNT>> emergency;
     std::array<int, KEY_CNT> held{};
+};
+
+// 暂扣的是发往虚拟键盘的帧，热键、紧急退出和看门狗继续工作。
+class FollowOutput {
+public:
+    using Write = std::function<void(int, int, int)>;
+    explicit FollowOutput(Write write) : write(write) {}
+
+    void hold() { holding = true; }
+
+    void send(int type, int code, int value)
+    {
+        if (holding)
+            pending.push_back({type, code, value});
+        else
+            write(type, code, value);
+    }
+
+    void release(bool restored)
+    {
+        holding = false;
+        for (const auto &event : pending) {
+            // 无法确认焦点已恢复时只补松开，避免打进目标窗口或卡住修饰键。
+            if (restored || event.type != EV_KEY || event.value == 0)
+                write(event.type, event.code, event.value);
+        }
+        pending.clear();
+    }
+
+private:
+    struct Event { int type, code, value; };
+    Write write;
+    bool holding = false;
+    std::vector<Event> pending;
 };

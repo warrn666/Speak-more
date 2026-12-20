@@ -322,3 +322,21 @@ test("英文词条紧贴汉字或假名仍命中，紧贴拉丁字母或数字�
   vocabulary.recordHits([id], "カAIの版本是v2");
   assert.deepEqual(counts(), [1, 1, 1]);
 });
+
+test("Windows 离线新建专有词典时，目录访问权限设置失败就不写入，修复后可重试", () => {
+  const folder = join(dir, "SpeakMore");
+  const target = join(folder, "dictionaries.json");
+  let denied = true;
+  const vocabulary = openVocabulary(target, undefined, {
+    platform: "win32",
+    run(command) {
+      if (command === "whoami") return '"本机用户","S-1-5-21-42"';
+      if (denied) throw new Error("访问被拒绝");
+    },
+  });
+  assert.throws(() => vocabulary.add("SpeakMore"));
+  assert.deepEqual(readdirSync(folder), []);
+  denied = false;
+  vocabulary.add("SpeakMore");
+  assert.deepEqual(vocabulary.terms(), ["SpeakMore"]);
+});

@@ -20,7 +20,6 @@ import { assertOwnerOnlyDir } from "../helpers/owner-only.mjs";
 const DEFAULT_HOTKEY = "[]";
 const OTHER_HOTKEY = "ControlRight";
 const WINDOWS = process.platform === "win32";
-const zhKeycap = WINDOWS ? "右 Alt" : "右⌥";
 /** fn、⌘ 只有 Mac 有：写着它们的断言在 Windows 上不跑 */
 const macOnly = { skip: WINDOWS && "fn、⌘ 只有 Mac 有" };
 
@@ -649,14 +648,11 @@ test("热键当场换的时候：后台被环境变量盖着就说清楚；旧�
   const overridden = harness({
     daemon: fakeDaemon({
       running: READY,
-      reloadHotkeys: () => ({ "hotkey.dictate": '["AltRight"]', env: { "hotkey.dictate": "SPEAKMORE_HOTKEY" } }),
+      reloadHotkeys: () => ({ "hotkey.dictate": '["F13"]', env: { "hotkey.dictate": "SPEAKMORE_HOTKEY" } }),
     }),
   });
   assert.equal(await overridden.speakmore("config", "set", "hotkey.dictate", "ControlRight"), 0);
-  assert.match(
-    overridden.output.out,
-    new RegExp(`正在运行的 SpeakMore 用的还是${zhKeycap}：启动它的环境里设着 SPEAKMORE_HOTKEY`),
-  );
+  assert.match(overridden.output.out, /正在运行的 SpeakMore 用的还是F13：启动它的环境里设着 SPEAKMORE_HOTKEY/);
 
   const old = harness({
     daemon: fakeDaemon({
@@ -1364,7 +1360,7 @@ test("transcriber download：用户自己点的，不再问；后台没在运行
   assert.equal(await wrong.speakmore("transcriber", "download", "deepseek"), 2);
 });
 
-test("transcriber check：交给后台念一句、转一次，说念的、转出来的和用了多久；不写就查现在选的", async () => {
+test("transcriber check：显示样本原文、转写结果和耗时；不写就查现在选的", async () => {
   haveModel();
   const daemon = modelDaemon();
   const request = daemon.request;
@@ -1384,7 +1380,7 @@ test("transcriber check：交给后台念一句、转一次，说念的、转出
   assert.match(output.out, /正在检查 Qwen3-ASR 0\.6B \(Q8_0\)/);
   assert.match(
     output.out,
-    /能用。念的是「今天下午三点开会，记得带上电脑。」，转出来「今天下午三点开会，记得带上电脑。」，用了 0\.3 秒/,
+    /能用。样本原文是「今天下午三点开会，记得带上电脑。」，模型输出「今天下午三点开会，记得带上电脑。」，用了 0\.3 秒/,
   );
   assert.match(output.out, /临时装上用了 1\.8 秒/);
 
@@ -1661,10 +1657,11 @@ test("没有本机转写子包，transcriber 列表和启用时提示安装，�
   const { io, output, speakmore, local } = harness({ confirms: [true] });
   io.packageDir = paths.dataDir;
   assert.equal(await speakmore("transcriber"), 0);
-  assert.match(output.out, /sudo dnf install speakmore-local-asr/);
+  const hint = process.platform === "linux" ? /sudo dnf install speakmore-local-asr/ : /重新安装 SpeakMore/;
+  assert.match(output.out, hint);
   for (const args of [["sensevoice-small-q8"], ["download", "sensevoice-small-q8"], ["check", "sensevoice-small-q8"]]) {
     assert.equal(await speakmore("transcriber", ...args), 1);
-    assert.match(output.err, /sudo dnf install speakmore-local-asr/);
+    assert.match(output.err, hint);
   }
   assert.deepEqual(local.downloads, []);
 });

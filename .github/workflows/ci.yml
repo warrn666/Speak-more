@@ -2,8 +2,10 @@ name: CI
 
 on:
   pull_request:
+  workflow_dispatch:
   push:
     branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
@@ -48,3 +50,84 @@ jobs:
           chown -R tester: .
           setpriv --reuid=tester --regid=tester --init-groups \
             env HOME=/home/tester PATH="$PATH" TMPDIR=/tmp npm run check
+
+  macos:
+    name: 检查（macOS Apple Silicon）
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      # 控制套接字要放得下 Library/Application Support 和临时用户名。
+      TMPDIR: /tmp
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: test "$(node -p process.arch)" = arm64
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: bash native/mac/build.sh
+      - run: bash native/mac/tests/core.sh
+      - run: node --test native/mac/tests/smoke.mjs
+      - name: 构建并安装 Universal DMG，验证启动和状态
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: |
+          node scripts/build/installer.mjs
+          bash scripts/dev/smoke-macos.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: macos-universal
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    name: 检查（Windows x64）
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: node scripts/dev/test-win.mjs
+      - name: 构建当前用户安装程序
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/build/installer.mjs
+      - name: 安装并验证启动、状态和卸载
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        run: ./scripts/dev/smoke-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: windows-x64
+          path: dist/*.exe
+          if-no-files-found: error
+
+  release:
+    name: 发布测试版安装包
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [check, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 创建 GitHub 预发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg dist/*.exe \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "SpeakMore $GITHUB_REF_NAME (Beta)" \
+            --notes "macOS 和 Windows 测试版，未签名、未公证。"

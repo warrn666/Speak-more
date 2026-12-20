@@ -211,6 +211,13 @@ export default {
     "failed": "糾正失敗，請重試",
     "saveFailed": "糾錯未儲存，請重試"
   },
+  "targetWindow": {
+    "copied": "未能確認寫回，文字已複製，請手動貼上",
+    "copyFailed": "未能確認寫回或複製，請從最近聽寫取回文字",
+    "noKwin": "KWin 指令碼不可用，成品寫入當前視窗",
+    "unsupported": "小幫手不支援鎖定視窗，成品寫入當前視窗",
+    "label": "鎖定開始聽寫時的視窗"
+  },
   "follow": {
     "rules_missing": "缺少鍵盤權限規則。安裝後請重新插拔鍵盤或重新登入，再重新檢查。",
     "uinput_denied": "沒有讀寫 /dev/uinput 的權限，請重新登入。",
@@ -455,7 +462,7 @@ export default {
     "noSpace": "磁碟空間不夠：下載 {model} 還要 {need}，磁碟只剩 {free}",
     "downloadFailed": "{model} 沒下下來：{reason}",
     "inUse": "{model} 正在用，刪不了：先換一個模型",
-    "checkNoSpeech": "念不出檢查用的那句話（用的是系統朗讀）：{reason}",
+    "checkNoSpeech": "無法讀取檢測語音樣本：{reason}",
     "checkFailed": "{model} 轉文字出錯：{reason}",
     "checkEmpty": "{model} 一個字都沒轉出來"
   },
@@ -740,8 +747,8 @@ export default {
       "deleteAborted": "沒有刪。",
       "deleted": "刪掉了 {model}，騰出 {size}。",
       "oldDaemonDelete": "正在執行的 SpeakMore 是舊版本，不知道哪個模型正在用，先不刪：執行 speakmore restart 再刪。",
-      "checking": "正在檢查 {model}：念一句話交給它轉……",
-      "checkOk": "{model} 能用。唸的是「{said}」，轉出來「{text}」，用了 {seconds}。",
+      "checking": "正在檢查 {model}…",
+      "checkOk": "{model} 能用。樣本原文是「{said}」，模型輸出「{text}」，用了 {seconds}。",
       "checkLoaded": "它沒在用，臨時裝上用了 {seconds}，查完已經卸掉。",
       "oldDaemonCheck": "正在執行的 SpeakMore 是舊版本，查不了本機模型：執行 speakmore restart 之後再查。",
       "notDownloadedAsk": "{model} 還沒下載（{size}，從{source}下）。現在下載嗎？輸入 y 下載：",

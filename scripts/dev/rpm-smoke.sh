@@ -18,6 +18,7 @@ podman run --rm -i registry.fedoraproject.org/fedora:44 bash -euc '
     test -x /usr/bin/speakmore
     test -r "$app/src/app/main.mjs"
     test -r "$app/assets/icon.svg"
+    test -s "$app/assets/probe.wav"
     test -r "$app/node_modules/ws/package.json"
     test ! -e "$app/node_modules/@biomejs"
     test ! -e "$app/node_modules/@transcribe-cpp"

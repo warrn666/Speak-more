@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync } from "node:fs";
+import { hostPlatform, isWindows } from "../platform.mjs";
 
 // 让一个目录只有自己进得去：里面有录音和 key。目录里新建的文件跟着目录走，不用一个个设。
 //   Linux、macOS：权限位 700。
@@ -12,7 +13,7 @@ const SYSTEM_SID = "S-1-5-18";
 export function currentUserSid(run = execFileSync) {
   const line = run("whoami", ["/user", "/fo", "csv", "/nh"], { encoding: "utf8", windowsHide: true });
   const sid = line.trim().split(",").at(-1)?.replace(/"/g, "");
-  if (!sid?.startsWith("S-1-")) throw new Error(`whoami /user 没给出 SID：${JSON.stringify(line.slice(0, 200))}`);
+  if (!/^S-1-\d+(-\d+)+$/.test(sid)) throw new Error("whoami /user 没给出有效的 SID");
   return sid;
 }
 
@@ -22,8 +23,8 @@ export function currentUserSid(run = execFileSync) {
  * @param {NodeJS.Platform} [options.platform]
  * @param {typeof execFileSync} [options.run] 测试时换掉
  */
-export function restrictToOwner(dir, { platform = process.platform, run = execFileSync } = {}) {
-  if (platform !== "win32") {
+export function restrictToOwner(dir, { platform = hostPlatform, run = execFileSync } = {}) {
+  if (!isWindows(platform)) {
     chmodSync(dir, 0o700);
     return;
   }

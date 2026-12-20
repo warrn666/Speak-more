@@ -150,7 +150,7 @@ test("主题：写 id 或写名字都行，存下来的是 id；没有的那一�
 });
 
 test("带说明的设置项：热键给出键帽，主题给出主题的名字，按界面语言写；语言的名字用它自己的语言写", () => {
-  assert.equal(zh.text(SETTINGS["hotkey.dictate"].label('["Fn","MetaRight"]')), WINDOWS ? "fn、右 Win" : "fn、右⌘");
+  assert.equal(zh.text(SETTINGS["hotkey.dictate"].label('["F13","F14"]')), "F13、F14");
   assert.equal(zh.text(SETTINGS.theme.label("cinnabar")), "朱砂");
   assert.equal(en.text(SETTINGS.theme.label("cinnabar")), "Cinnabar");
   assert.equal(en.text(SETTINGS.language.label("zh-CN")), "简体中文");

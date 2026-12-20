@@ -1,17 +1,20 @@
-import { spawn } from "node:child_process";
+import { spawn as nodeSpawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { findLocale } from "../i18n/index.mjs";
+import { browserCommand, supportsFollowMode } from "../platform.mjs";
 import { findTheme } from "../themes/index.mjs";
 import { createSettingsApi } from "./settings-api.mjs";
 
 const token = () => randomBytes(32).toString("base64url");
 
 // 单次响应带齐静态资源，会话只保留在页面中，无需给其他回环端口发 Cookie。
-function renderPage(theme, nonce, session, locale) {
+function renderPage({ theme, platform, say }, nonce, session) {
+  const locale = say.locale;
   const labels = findLocale(locale).messages.vocabulary.relevance;
+  const follow = supportsFollowMode(platform);
   const read = (name) => readFileSync(new URL(`../renderer/settings/${name}`, import.meta.url), "utf8");
   const colors = findTheme(theme).window;
   const variables = (palette) =>
@@ -33,7 +36,7 @@ ${read("usage.css")}`;
   const logo = readFileSync(new URL("../../assets/icon.svg", import.meta.url), "utf8");
   const script = `const vocabularyLabels = ${JSON.stringify({ ...labels, locale }).replaceAll("<", "\\u003c")};
 ${read("privacy.mjs")}\n${read("page.mjs")}
-${read("follow.mjs")}
+${follow ? read("follow.mjs") : ""}
 ${read("styles.mjs")}
 ${read("vocabulary.mjs")}
 ${read("scenes.mjs")}
@@ -41,6 +44,7 @@ ${read("recent.mjs")}
 ${read("correction.mjs")}
 ${read("usage.mjs")}`;
   return read("index.html")
+    .replace(/<!-- follow -->([\s\S]*?)<!-- \/follow -->/g, follow ? "$1" : "")
     .replaceAll("{{nonce}}", nonce)
     .replace("{{session}}", session)
     .replaceAll("{{logo}}", () => logo)
@@ -48,8 +52,9 @@ ${read("usage.mjs")}`;
     .replace("/* settings-page */", () => script);
 }
 
-function launchBrowser(url, log) {
-  const child = spawn("xdg-open", [url], { stdio: "ignore" });
+function launchBrowser(url, { log, platform, spawn = nodeSpawn }) {
+  const [command, ...args] = browserCommand(url, platform);
+  const child = spawn(command, args, { stdio: "ignore", windowsHide: true });
   child.on("exit", (code) => {
     if (code !== 0) log.warn("settings_browser_failed", { code });
   });
@@ -63,7 +68,6 @@ function launchBrowser(url, log) {
 }
 
 export async function startSettingsServer(options) {
-  const { log } = options;
   const api = createSettingsApi(options);
   // 只保留最近打开的页面，不需要常驻定时器。
   const links = new Map();
@@ -89,7 +93,7 @@ export async function startSettingsServer(options) {
         `default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'self'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'`,
       );
       try {
-        const html = renderPage(options.theme, nonce, session, options.say.locale);
+        const html = renderPage(options, nonce, session);
         return res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
       } catch {
         return res.writeHead(500).end();
@@ -121,9 +125,10 @@ export async function startSettingsServer(options) {
   const origin = `http://${host}`;
   return {
     open(page = "settings") {
+      if (page !== "settings" && page !== "welcome") throw new Error("无效的设置页面");
       const link = `/${page}?token=${token()}`;
       issue(links, link, 60_000);
-      return launchBrowser(origin + link, log);
+      return launchBrowser(origin + link, options);
     },
     close() {
       server.close();

@@ -74,7 +74,8 @@ function showLocal(field, saved) {
         field.disabled = true;
         field.replaceChildren(new Option("尚未安装", ""));
         command.textContent = result.install;
-        status.textContent = "请在终端运行以下命令，安装后重新检查";
+        command.hidden = result.installIsCommand === false;
+        status.textContent = command.hidden ? result.install : "请在终端运行以下命令，安装后重新检查";
         button.textContent = "重新检查";
         button.onclick = () => refreshLocal();
         return;
@@ -221,7 +222,7 @@ function page(active = "models") {
   $("vocabulary").hidden = active !== "vocabulary-nav";
   $("styles").hidden = active !== "style-nav";
   $("scenes").hidden = active !== "scene-nav";
-  $("follow").hidden = active !== "follow-nav";
+  if ($("follow")) $("follow").hidden = active !== "follow-nav";
   $("hotkeys").hidden = active !== "hotkeys-nav";
   $("pending").hidden = active !== "pending-nav";
   $("recent").hidden = active !== "recent-nav";
@@ -309,7 +310,13 @@ function element(tag, text, style = "") {
   el.className = style;
   return el;
 }
-function renderHotkeys({ hotkeys, capabilities, followMode }) {
+function renderHotkeys({ hotkeys, capabilities, followMode, lockTargetWindow }) {
+  $("target-window").hidden = welcome;
+  $("target-label").textContent = lockTargetWindow.label;
+  $("target-info").textContent = lockTargetWindow.message;
+  $("target-info").hidden = !lockTargetWindow.message;
+  $("target-switch").checked = lockTargetWindow.enabled;
+  $("target-switch").disabled = !lockTargetWindow.available;
   if (welcome) {
     hotkeys = hotkeys.filter(({ id }) => id === "dictate" || id === "correct");
     const complete = hotkeys.every(({ trigger }) => trigger);
@@ -327,7 +334,7 @@ function renderHotkeys({ hotkeys, capabilities, followMode }) {
       return row;
     }),
   );
-  if (followMode.active) {
+  if (followMode?.active) {
     $("hotkey-info").textContent = `跟手模式正在使用${followMode.label}，上方的系统热键已暂停。`;
     return;
   }
@@ -343,6 +350,18 @@ function renderHotkeys({ hotkeys, capabilities, followMode }) {
           ? "正在读取热键…"
           : "系统热键服务不可用";
 }
+$("target-switch").onchange = () => {
+  const toggle = $("target-switch");
+  perform("hotkey-error", async () => {
+    try {
+      renderHotkeys(await request({ lockTargetWindow: toggle.checked }));
+    } catch (error) {
+      toggle.checked = !toggle.checked;
+      throw error;
+    }
+  });
+};
+
 function refreshHotkeys() {
   return perform("hotkey-error", async () => renderHotkeys(await request()));
 }

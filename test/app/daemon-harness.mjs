@@ -6,8 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { requestControl } from "../../src/control.mjs";
+import { resolvePaths } from "../../src/storage/paths.mjs";
+import { desktopEnv, driverAddress } from "../helpers/desktop-env.mjs";
 
 const fixtures = resolve(import.meta.dirname, "../fixtures/daemon");
 const root = resolve(import.meta.dirname, "../..");
@@ -16,6 +19,7 @@ export async function boot(
   t,
   {
     initialSettings,
+    initialConfigDir,
     initialDataDir,
     initialConfig = {},
     onHelperConnected,
@@ -30,12 +34,6 @@ export async function boot(
   } = {},
 ) {
   const home = mkdtempSync(join(tmpdir(), "dictate-"));
-  writeFileSync(join(home, "xdg-open"), '#!/bin/sh\necho "$1" >> "$HOME/opened"\n', { mode: 0o700 });
-  writeFileSync(
-    join(home, "systemctl"),
-    '#!/bin/sh\necho "$*" >> "$HOME/systemctl.log"\nif [ "$2" = is-enabled ]; then echo disabled; exit 1; fi\nexit 0\n',
-    { mode: 0o700 },
-  );
   const opened = () => {
     const file = join(home, "opened");
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
@@ -48,16 +46,13 @@ export async function boot(
     FAKE_PASTE: paste,
     REJECT_DIRECT: String(rejectDirect),
     FAKE_RECORDING: String(recording),
-    PATH: `${home}:${process.env.PATH}`,
-    HOME: home,
-    XDG_CONFIG_HOME: join(home, "config"),
-    XDG_DATA_HOME: join(home, "share"),
+    ...desktopEnv(home),
     SPEAKMORE_HELPER: join(fixtures, "helper.mjs"),
-    DRIVER: join(home, "driver.sock"),
     ...variables,
-    LANG: "zh_CN.UTF-8",
   };
-  const configDir = join(env.XDG_CONFIG_HOME, "speakmore");
+  env.DRIVER = driverAddress(env);
+  const { configDir, dataDir, controlSocket } = resolvePaths(env);
+  if (initialConfigDir) cpSync(initialConfigDir, configDir, { recursive: true });
   for (const [file, value] of Object.entries(initialConfig)) {
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, file), JSON.stringify(value));
@@ -66,9 +61,8 @@ export async function boot(
     mkdirSync(configDir, { recursive: true });
     writeFileSync(join(configDir, "settings.json"), JSON.stringify(initialSettings));
   }
-  const dataDir = join(env.XDG_DATA_HOME, "speakmore");
   if (initialDataDir) cpSync(initialDataDir, dataDir, { recursive: true });
-  const control = (cmd, params) => requestControl(join(dataDir, "run/control.sock"), cmd, params);
+  const control = (cmd, params) => requestControl(controlSocket, cmd, params);
   const runCli = (...args) =>
     promisify(execFile)(process.execPath, [join(root, "bin/speakmore.mjs"), ...args], { env });
   function saveKey(value, ...args) {
@@ -80,9 +74,13 @@ export async function boot(
   const server = createServer();
   server.listen(env.DRIVER);
   await once(server, "listening");
-  const child = spawn(process.execPath, ["--import", join(fixtures, "provider.mjs"), join(root, "src/app/main.mjs")], {
-    env,
-  });
+  const child = spawn(
+    process.execPath,
+    ["--import", pathToFileURL(join(fixtures, "provider.mjs")).href, join(root, "src/app/main.mjs")],
+    {
+      env,
+    },
+  );
   let logs = "";
   for (const stream of [child.stdout, child.stderr])
     stream.on("data", (chunk) => {

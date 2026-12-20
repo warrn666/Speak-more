@@ -15,12 +15,12 @@
 
 控制消息是 UTF-8 JSON 对象，一行一个，LF 结尾，立即刷新。字符串中的换行必须转义。下文 JSON 块每行是一条示例。请求的 `id` 是 Node 分配的正整数，回执原样带回，同类请求按 id 配对。忽略未知事件、额外字段和迟到的回执。通用诊断可报 `{"event":"error","message":"设备不可用"}`，有专用失败回执的请求仍须回执。
 
-小帮手启动后先报一条 `ready`。Node 在版本和八项能力检查通过后才接受操作事件。stdin EOF 时小帮手释放设备和快捷键并退出。意外退出时 Node 丢弃未收完整的录音，结束挂起的请求，重新拉起小帮手并等待新报告。第一次重试等 250 ms，连续启动失败时等待时间翻倍，最长 10 s。正常关闭主进程时不重启。
+小帮手启动后先报一条 `ready`。Node 在版本和八项基础能力检查通过后才接受操作事件。stdin EOF 时小帮手释放设备和快捷键并退出。意外退出时 Node 丢弃未收完整的录音，结束挂起的请求，重新拉起小帮手并等待新报告。第一次重试等 250 ms，连续启动失败时等待时间翻倍，最长 10 s。正常关闭主进程时不重启。
 
 ## 能力报告
 
 ```json
-{"event":"ready","version":1,"capabilities":{"hotkeys":{"available":true,"level":"global"},"paste":{"available":true,"level":"direct"},"selection":{"available":true,"level":"direct"},"recording":{"available":true,"level":"pcm"},"bar":{"available":true,"level":"overlay"},"tray":{"available":true,"level":"menu"},"secrets":{"available":true,"level":"keychain"},"notifications":{"available":true,"level":"system"}},"followMode":{"available":true}}
+{"event":"ready","version":1,"capabilities":{"hotkeys":{"available":true,"level":"global"},"paste":{"available":true,"level":"direct"},"selection":{"available":true,"level":"direct"},"recording":{"available":true,"level":"pcm"},"bar":{"available":true,"level":"overlay"},"tray":{"available":true,"level":"menu"},"secrets":{"available":true,"level":"keychain"},"notifications":{"available":true,"level":"system"},"targetWindow":{"available":true,"level":"kwin"}},"followMode":{"available":true}}
 ```
 
 每项必有布尔值 `available` 和字符串 `level`。不可用时仍要列出，例如 `{"available":false,"level":"none","reason":"no_pipewire"}`。下表列出 Linux 启动时的能力和不可用原因。具体命令的失败原因见各节。
@@ -35,6 +35,7 @@
 | tray 托盘 | `menu` | `no_tray_host`、`no_system_tray` |
 | secrets 密钥存储 | `keychain` | `no_secret_service`，服务、默认集合或会话不可用。默认集合解锁失败报 `locked` |
 | notifications 系统通知 | `system` | `no_notification_service`，无法取得通知服务能力 |
+| targetWindow 锁定窗口（v1 可选扩展） | `kwin`，其他平台自行报告实现方式 | `no_kwin`，没有 KWin 或无法执行脚本。其他平台可报 `unsupported` |
 
 Linux 小帮手仅在 Wayland 合成器提供 layer-shell 且界面加载成功时报告 `bar.available: true`、`level: "overlay"`。每次出现交给合成器选屏，已显示时更新状态不换屏。layer-shell 没有查询键盘焦点屏策略的接口。以 KWin 的 `kde_output_order_v1` 为识别线索，未检测到时另报 `reason: "active_screen_unconfirmed"`，仍不指定输出。无 Wayland、无 layer-shell 或界面加载失败时分别报 `no_wayland`、`no_layer_shell`、`qml_unavailable`，等级均为 `none`，不影响其他能力。
 
@@ -96,7 +97,7 @@ Linux 上开麦时只能点 ✕，录音时可点 ✕ 和 ✓。只在录音时�
 
 ## Linux 跟手模式（#40）
 
-`ready` 顶层可选的 `followMode` 与八项 `capabilities` 并列。例子为 `"followMode":{"available":true}` 或 `"followMode":{"available":false,"reason":"rules_missing"}`。它只预检 /dev/uinput 的读写权限。没有此字段时沿用 portal，不发跟手命令。启动时不开设备，收到开启命令后才由独立子进程创建虚拟键盘、等待按键松开并接管。
+`ready` 顶层可选的 `followMode` 与 `capabilities` 并列。例子为 `"followMode":{"available":true}` 或 `"followMode":{"available":false,"reason":"rules_missing"}`。它只预检 /dev/uinput 的读写权限。没有此字段时沿用 portal，不发跟手命令。启动时不开设备，收到开启命令后才由独立子进程创建虚拟键盘、等待按键松开并接管。
 
 每次小帮手就绪、设置更改或重新检查时，Node 下发开关和 Linux evdev 键码。默认关闭，右 Alt 为 100。配置文件 `followMode` 保存 `enabled` 和物理键名 `code`（默认 AltRight）。录键时暂时下发关闭，浏览器只在录制对话框内接收单键，Esc、失焦或超时取消，页面消失时主进程最多 15 秒后恢复。子进程不向 Node 发送原始按键。
 
@@ -161,6 +162,36 @@ fd 3 从开麦起连续写帧。PCM 为 **16,000 Hz、单声道、有符号 16 �
 | 8 | N | 原始 PCM，N / 2 个采样点 |
 
 一次写入可能被拆开，读到的数据也可能包含多帧。两条流没有相对顺序保证。收到 stop 后关麦，写完剩余 PCM，再写同 id、N 为 0 的结束帧，保持 fd 3 打开。例子中结束帧为 `07 00 00 00 00 00 00 00`。Node 只收当前 id，见结束帧才开始转写。最长录音 9 分钟，发 stop 后最多等结束帧 5 秒。
+
+## 锁定开始听写时的窗口
+
+设置文件的布尔项 `lockTargetWindow` 默认开启，按听写开始时的值决定本次投递。只有 `capabilities.targetWindow.available` 为 `true` 且设置开启，Node 才使用以下两条命令。旧版省略该能力、报告不可用或用户关闭时，仍按下节向当前焦点贴字。锁定只到窗口，同一窗口内的输入框和光标由应用保持。
+
+### 记下目标窗口
+
+```json
+{"cmd":"captureTarget","id":21}
+{"event":"targetCaptured","id":21,"target":"opaque-token"}
+{"cmd":"captureTarget","id":22}
+{"event":"targetCaptured","id":22,"target":null,"reason":"failed"}
+```
+
+Node 在 `record` 前发出请求，无需等待回执才发送录音命令。成功时 `target` 是小帮手签发的非空字符串，只对这次听写有效。Node 原样传回，不持久化。小帮手仅保留最新一次目标，新的记窗请求（包括失败）、消费令牌或进程退出都会使旧令牌失效。取消听写、无声、整理失败时不写回。记窗失败、超时或回执无效时，成品直接走剪贴板与通知。
+
+### 写回目标窗口
+
+```json
+{"cmd":"pasteTarget","id":23,"target":"opaque-token","mode":"direct","text":"明天见 👋"}
+{"event":"targetPasted","id":23,"ok":true}
+{"event":"targetPasted","id":23,"ok":false,"reason":"missing"}
+{"event":"targetPasted","id":23,"ok":false,"reason":"failed"}
+```
+
+每个请求只返回三种回执之一。窗口已关闭报 `missing`，无效令牌、焦点无法确认、输入或恢复失败报 `failed`。两条命令各等 3 秒。任何写回失败或超时都只复制并通知，不向当前窗口重发 `paste`。写回途中小帮手退出，Node 最多等 3 秒让新进程就绪后补复制。仅支持复制时照旧走 `clipboard`。复制也失败时提示从最近听写取回。
+
+Linux 小帮手通过会话总线加载临时 KWin 脚本，以窗口内部 ID 区分窗口。脚本不含听写文字。焦点未变时不切窗，沿用 `direct` 明确未写入才试 `shortcut` 的顺序。焦点变化时先记下当前窗口和桌面，按需切桌面、还原最小化的目标并核对激活结果，再按指定 `mode` 通过 libei 写入。模拟粘贴在发送按键前再次核对焦点。等待 EIS 往返确认后切回，并恢复原有最小化状态。成功表示输入通道已处理请求且切回得到确认，无法回读应用内的文字。
+
+切换期间，跟手模式的键盘子进程在本地暂扣转发帧，确认切回后按原顺序放行。热键识别、紧急退出和心跳照常工作。150 ms 内未确认暂扣则放弃切窗。每次脚本加载最多等 150 ms，回调最多等 250 ms，EIS 确认最多等 300 ms。未确认焦点恢复时不重放暂扣的按下或重复事件，只补松开，避免卡键。
 
 ## 贴字与系统通知
 

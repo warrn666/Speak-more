@@ -13,7 +13,11 @@ public:
     QJsonObject capability() const;
     void configure(bool enabled, int keyCode);
 
+    bool holdKeys();
+    void releaseKeys(bool restored);
+
 signals:
+    void held();
     void eventReady(const QJsonObject &event);
 
 private:

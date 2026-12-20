@@ -1,15 +1,19 @@
-import { spawn } from "node:child_process";
+import { spawn as nodeSpawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { hostPlatform } from "../platform.mjs";
 
 const REQUEST_TIMEOUT_MS = 3_000;
 const SELECTION_TIMEOUT_MS = 3_500;
 /** 取选区没有回执时的样子：reason 说为什么（timeout 到点了、gone 小帮手不在） */
 const noSelection = (reason) => ({ text: "", rect: null, via: null, reason, ms: null });
 
-/** Linux 小帮手的源码、可执行文件和构建指纹。 */
-export function helperPaths(packageDir) {
-  const binary = join(packageDir, "build", "key-helper");
+/** 小帮手随包放在 build 下，只有 Linux 支持按源码指纹重新编译。 */
+export function helperPaths(packageDir, platform = hostPlatform) {
+  const binary = join(packageDir, "build", platform === "win32" ? "key-helper.exe" : "key-helper");
+  if (platform !== "linux") {
+    return { source: join(packageDir, "native", platform === "darwin" ? "mac" : "win"), binary };
+  }
   return {
     source: join(packageDir, "native", "linux"),
     binary,
@@ -41,7 +45,8 @@ export function capabilitiesOf({ version, capabilities }) {
 }
 
 export function launchHelper(env, options) {
-  const binary = env.SPEAKMORE_HELPER || helperPaths(join(import.meta.dirname, "../..")).binary;
+  const { packageDir = join(import.meta.dirname, "../.."), platform } = options;
+  const binary = env.SPEAKMORE_HELPER || helperPaths(packageDir, platform).binary;
   const script = binary.endsWith(".mjs");
   return startHelper(script ? process.execPath : binary, { ...options, env, args: script ? [binary] : [] });
 }
@@ -74,8 +79,8 @@ function readPcm(stream, onFrame, invalid) {
  * @param {(id: number, pcm: Buffer) => void} [options.onPcm] 空帧表示该次录音结束
  * @param {{ warn: Function, error: Function }} options.log
  */
-export function startHelper(command, { args = [], env, onEvent, onPcm, log }) {
-  const child = spawn(command, args, { env, stdio: ["pipe", "pipe", "pipe", "pipe"] });
+export function startHelper(command, { args = [], env, onEvent, onPcm, log, spawn = nodeSpawn }) {
+  const child = spawn(command, args, { env, windowsHide: true, stdio: ["pipe", "pipe", "pipe", "pipe"] });
   /** 等待回执的请求：id → { reply, resolve, reject, timer } */
   const pending = new Map();
   let nextId = 1;
@@ -105,6 +110,8 @@ export function startHelper(command, { args = [], env, onEvent, onPcm, log }) {
       if (
         event.event === "selection" ||
         event.event === "pasted" ||
+        event.event === "targetCaptured" ||
+        event.event === "targetPasted" ||
         event.event === "copied" ||
         event.event === "authorized" ||
         event.event === "configured" ||
@@ -173,7 +180,7 @@ export function startHelper(command, { args = [], env, onEvent, onPcm, log }) {
       pending.set(id, { reply, resolve, reject, timer });
       send({ ...command, id });
     }).then((event) => {
-      if (reply === "selection" || reply === "authorized") return event;
+      if (reply === "selection" || reply === "authorized" || reply === "targetCaptured") return event;
       return { ok: event.ok, reason: event.reason ?? null, ...(reply === "secret" ? { value: event.value } : {}) };
     });
   }
@@ -199,6 +206,13 @@ export function startHelper(command, { args = [], env, onEvent, onPcm, log }) {
      */
     paste(text, mode) {
       return request({ cmd: "paste", text, mode }, "pasted");
+    },
+    async captureTarget() {
+      const { target } = await request({ cmd: "captureTarget" }, "targetCaptured");
+      return target;
+    },
+    pasteTarget(text, mode, target) {
+      return request({ cmd: "pasteTarget", text, mode, target }, "targetPasted");
     },
     getSecret(provider) {
       return request({ cmd: "secretGet", provider }, "secret");

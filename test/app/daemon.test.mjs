@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
+import { encodeWav } from "../../src/server/audio/pcm.mjs";
 import { boot } from "./daemon-harness.mjs";
 
 test("热键开始，悬浮条确认后转写和润色，贴出成品并记下两次用量", async (t) => {
@@ -204,7 +205,7 @@ const deleteRequests = (app) =>
     .map(({ provider }) => provider)
     .sort();
 
-test("purge 经小帮手删除每家模型提供方的 key，停掉主进程并清空两个 XDG 应用目录", async (t) => {
+test("purge 经小帮手删除每家模型提供方的 key，停掉主进程并清空应用配置和数据目录", async (t) => {
   const app = await boot(t, { secrets: { deepseek: "test-key", custom: "other-key" } });
   await app.cli("dict", "add", "GitHub");
   const { stdout, stderr } = await app.runCli("purge");
@@ -774,4 +775,21 @@ test("仅纠正键未绑定时悬浮条提醒纠正，仍能听写并可点击�
   assert.equal(notice.action, "configureShortcuts");
   app.send({ event: "click", id: notice.action });
   await app.until("configureShortcuts");
+});
+
+test("transcriber check 说明检测样本缺失或采样率不对的原因", async (t) => {
+  const app = await boot(t, { variables: { FAKE_MODEL: "1", FAKE_PROBE: "1" } });
+  writeFileSync(join(app.home, "model-response"), "ok");
+  const id = "sensevoice-small-q8";
+  await app.cli("transcriber", "download", id);
+  await assert.rejects(app.runCli("transcriber", "check", id), (error) => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /无法读取检测语音样本.*ENOENT.*probe\.wav/);
+    return true;
+  });
+
+  writeFileSync(join(app.home, "probe.wav"), encodeWav(new Float32Array([0.5]), 22_050));
+  const result = await app.control("check-transcriber", { id });
+  assert.equal(result.ok, false);
+  assert.match(result.problem, /无法读取检测语音样本.*22050.*16000/);
 });

@@ -1,3 +1,4 @@
+import "./desktop.mjs";
 import { createHash } from "node:crypto";
 import fs, { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -81,5 +82,14 @@ globalThis.fetch = async (url, init) => {
 if (process.env.NO_LOCAL_ASR) {
   const exists = fs.existsSync;
   mock.method(fs, "existsSync", (path) => !String(path).includes("@transcribe-cpp") && exists(path));
+  syncBuiltinESMExports();
+}
+
+// 只在这个守护进程里从临时目录读取检测样本，避免改动其他测试共用的随包文件。
+if (process.env.FAKE_PROBE) {
+  const read = fs.promises.readFile;
+  mock.method(fs.promises, "readFile", (path, options) =>
+    read(String(path).endsWith("probe.wav") ? join(process.env.HOME, "probe.wav") : path, options),
+  );
   syncBuiltinESMExports();
 }

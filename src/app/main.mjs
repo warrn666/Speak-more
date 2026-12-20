@@ -13,7 +13,14 @@ import { openCorrections } from "../storage/corrections.mjs";
 import { openHistory } from "../storage/history.mjs";
 import { ensureStorage, resolvePaths } from "../storage/paths.mjs";
 import { openScenes } from "../storage/scenes.mjs";
-import { resolveSettings, routeOf, saveWelcomeStep, welcomeStep } from "../storage/settings.mjs";
+import {
+  readLockTargetWindow,
+  resolveSettings,
+  routeOf,
+  saveLockTargetWindow,
+  saveWelcomeStep,
+  welcomeStep,
+} from "../storage/settings.mjs";
 import { openStyles } from "../storage/styles.mjs";
 import { openVocabulary } from "../storage/vocabulary.mjs";
 import { createAutostart } from "./autostart.mjs";
@@ -35,6 +42,7 @@ const paths = resolvePaths(env);
 ensureStorage(paths);
 const settings = resolveSettings({ file: paths.settingsFile, env });
 const t = createTranslator(resolveLocale(settings.language.value, terminalLocales(env)));
+let lockTargetWindow = readLockTargetWindow(paths.settingsFile);
 const followMode = createFollowMode(paths.settingsFile, send, t);
 const history = openHistory(paths.historyDb, { recordingsDir: paths.recordingsDir });
 const vocabulary = openVocabulary(paths.dictionariesFile, paths.vocabularyFile);
@@ -192,9 +200,8 @@ const handlers = {
     return { ok: true };
   },
   "delete-model": async ({ id, locale: wanted }) => withProblemText(await modes.removeModel(id), translatorFor(wanted)),
-  // 念的那句跟着命令行的语言走
   "check-transcriber": async ({ id, locale: wanted }) =>
-    withProblemText(await modes.checkTranscriber(id, { locale: wanted ?? t.locale }), translatorFor(wanted)),
+    withProblemText(await modes.checkTranscriber(id), translatorFor(wanted)),
 
   "reload-model-source"() {
     const modelSource = resolveSettings({ file: paths.settingsFile, env }).modelSource.value;
@@ -209,6 +216,7 @@ const control = await startControlServer({ socketPath: paths.controlSocket, hand
 writeFileSync(paths.pidFile, String(process.pid));
 let helper;
 let restartTimer;
+let resumeCopy;
 let retryDelay = 250;
 let quitting = false;
 
@@ -305,6 +313,7 @@ function launch() {
         if (report.hotkeys.available) helper.bind(portalBindings(t));
         clearTimeout(deadline);
         firstReport.resolve();
+        resumeCopy?.();
         if (keys.current.state !== "ready") {
           starting = true;
           const active = helper;
@@ -376,24 +385,59 @@ const delivery = createDelivery({
   history,
   recordingsDir: paths.recordingsDir,
   log,
-  async paste(text) {
+  async paste(text, target) {
     if (!capabilities) return { ok: false };
     const { available, level } = capabilities.paste;
     if (!available || level === "clipboard") return { ok: false, reason: "clipboard" };
+    if (target) {
+      const token = await target.token;
+      if (target.source !== helper || typeof token !== "string" || !token)
+        return { ok: false, reason: "capture_failed" };
+      return helper.pasteTarget(text, level, token);
+    }
     const result = await helper.paste(text, level);
     if (result.ok === false && level === "direct") return helper.paste(text, "shortcut");
     return result;
   },
-  async writeClipboard(text) {
+  async writeClipboard(text, locked = false) {
+    // 写回中途小帮手退出，等新进程就绪后仅补复制，不重发写回。
+    if (locked && !capabilities) {
+      const ready = Promise.withResolvers();
+      resumeCopy = ready.resolve;
+      const timeout = setTimeout(resumeCopy, 3000);
+      await ready.promise;
+      clearTimeout(timeout);
+      resumeCopy = undefined;
+    }
     const result = capabilities?.paste.available
       ? await helper.clipboard(text).catch(() => ({ ok: false }))
       : { ok: false };
-    const message = result.ok ? "文字已复制，请手动粘贴" : "未能复制，请从最近听写取回文字";
+    const message = locked
+      ? t(result.ok ? "targetWindow.copied" : "targetWindow.copyFailed")
+      : result.ok
+        ? "文字已复制，请手动粘贴"
+        : "未能复制，请从最近听写取回文字";
     if (capabilities?.notifications.available) helper.send({ cmd: "notify", message });
     return message;
   },
 });
-const dictation = createDictation({ send, service, history, delivery, vocabulary, styles, scenes, settings, t, log });
+function captureTarget() {
+  if (lockTargetWindow && capabilities?.targetWindow?.available === true)
+    return { source: helper, token: helper.captureTarget().catch(() => null) };
+}
+const dictation = createDictation({
+  send,
+  captureTarget,
+  service,
+  history,
+  delivery,
+  vocabulary,
+  styles,
+  scenes,
+  settings,
+  t,
+  log,
+});
 const corrections = createCorrections({
   store: openCorrections(paths.correctionsFile),
   history,
@@ -441,6 +485,13 @@ const settingsPage = startSettingsServer({
   modes,
   models,
   capabilities: effectiveCapabilities,
+  lockTargetWindow(enabled) {
+    if (enabled !== undefined) {
+      saveLockTargetWindow(paths.settingsFile, enabled);
+      lockTargetWindow = enabled;
+    }
+    return lockTargetWindow;
+  },
   welcomeStep(next) {
     if (next) {
       saveWelcomeStep(paths.settingsFile, next);

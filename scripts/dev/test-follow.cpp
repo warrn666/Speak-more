@@ -77,4 +77,28 @@ int main()
     changed.remove(1);
     changed.remove(2);
     assert((out == std::vector<std::string>{"1:1", "14:1", "1:0", "28:1", "emergency", "14:0", "28:0"}));
+
+    // 切窗期间不向虚拟键盘投递，恢复后按原顺序连同 SYN 一起放行。
+    out.clear();
+    FollowOutput output([&](int type, int code, int value) {
+        out.push_back(std::to_string(type) + ":" + std::to_string(code) + ":" + std::to_string(value));
+    });
+    output.hold();
+    output.send(EV_KEY, KEY_A, 1);
+    output.send(EV_SYN, SYN_REPORT, 0);
+    output.send(EV_KEY, KEY_A, 2);
+    output.send(EV_KEY, KEY_A, 0);
+    output.send(EV_SYN, SYN_REPORT, 0);
+    assert(out.empty());
+    output.release(true);
+    output.send(EV_KEY, KEY_B, 1);
+    assert((out == std::vector<std::string>{"1:30:1", "0:0:0", "1:30:2", "1:30:0", "0:0:0", "1:48:1"}));
+
+    out.clear();
+    output.hold();
+    output.send(EV_KEY, KEY_B, 0);
+    output.send(EV_KEY, KEY_A, 1);
+    output.send(EV_SYN, SYN_REPORT, 0);
+    output.release(false);
+    assert((out == std::vector<std::string>{"1:48:0", "0:0:0"}));
 }

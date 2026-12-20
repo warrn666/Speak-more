@@ -6,7 +6,19 @@ import { Action, eventTypeOf, initialState, Phase, transition } from "./machine.
 const MAX_SECONDS = 540;
 const PORTAL_HOLD_CANCEL = process.env.SPEAKMORE_PORTAL_HOLD_CANCEL !== "0";
 
-export function createDictation({ send, service, history, delivery, vocabulary, styles, scenes, settings, t, log }) {
+export function createDictation({
+  send,
+  captureTarget,
+  service,
+  history,
+  delivery,
+  vocabulary,
+  styles,
+  scenes,
+  settings,
+  t,
+  log,
+}) {
   let state = initialState;
   let session = null;
   let sceneName, finishingScene;
@@ -31,6 +43,7 @@ export function createDictation({ send, service, history, delivery, vocabulary, 
       switch (action) {
         case Action.START:
           session = { id: ++sequence, audioId: crypto.randomUUID(), chunks: [], bytes: 0 };
+          session.target = captureTarget();
           send({ cmd: "record", id: session.id });
           service.prepare().catch((error) => log.warn("prepare_failed", { error: String(error) }));
           deadline = setTimeout(() => fail(new LocalizedError(msg("dictation.startTimeout"))), 10000);
@@ -125,7 +138,7 @@ export function createDictation({ send, service, history, delivery, vocabulary, 
       return fail(error);
     }
     try {
-      const { notice } = await delivery.completed(payload);
+      const { notice } = await delivery.completed(payload, current.target);
       dispatch("RESULT", notice);
     } catch (error) {
       fail(error);

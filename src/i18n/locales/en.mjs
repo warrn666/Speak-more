@@ -102,6 +102,13 @@ export default {
     failed: "Correction failed. Try again.",
     saveFailed: "The correction was not saved. Try again.",
   },
+  targetWindow: {
+    copied: "Could not confirm delivery. Text copied. Paste it manually.",
+    copyFailed: "Could not confirm delivery or copy the text. Retrieve it from Recent Dictations.",
+    noKwin: "KWin scripting is unavailable. Dictation goes to the current window.",
+    unsupported: "This helper cannot lock windows. Dictation goes to the current window.",
+    label: "Lock the window where dictation starts",
+  },
   follow: {
     rules_missing:
       "Keyboard permission rules are missing. After installing them, reconnect your keyboard or sign in again, then check again.",
@@ -326,7 +333,7 @@ export default {
     noSpace: "Not enough disk space: {model} needs {need} more, and only {free} is free",
     downloadFailed: "{model} didn't download: {reason}",
     inUse: "{model} is in use and can't be deleted: switch to another model first",
-    checkNoSpeech: "Couldn't speak the test sentence (uses the system voice): {reason}",
+    checkNoSpeech: "Couldn't read the speech sample: {reason}",
     checkFailed: "{model} failed to transcribe: {reason}",
     checkEmpty: "{model} didn't transcribe a single word",
   },
@@ -698,8 +705,8 @@ export default {
       deleted: "Deleted {model}, freeing {size}.",
       oldDaemonDelete:
         "The running SpeakMore is an old version that can't tell which model is in use, so nothing was deleted: run speakmore restart, then try again.",
-      checking: "Checking {model}: reading it a sentence…",
-      checkOk: "{model} works. Read “{said}”, got “{text}”, transcribed in {seconds}.",
+      checking: "Checking {model}…",
+      checkOk: "{model} works. The sample says “{said}”. The model transcribed it as “{text}” in {seconds}.",
       checkLoaded: "It wasn't in use: loading it took {seconds}, and it's unloaded again.",
       oldDaemonCheck:
         "The running SpeakMore is an old version that can't check on-device models: run speakmore restart, then check again.",

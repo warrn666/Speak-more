@@ -142,23 +142,23 @@ void run(int output, int watch, int keyCode)
 {
     Devices devices;
     const char *failure = nullptr;
-    auto send = [&](int type, int code, int value) {
+    FollowOutput frames([&](int type, int code, int value) {
         input_event event{};
         event.type = type;
         event.code = code;
         event.value = value;
         if (write(output, &event, sizeof event) != sizeof event)
             failure = "write_failed";
-    };
+    });
     FollowKeys keys(keyCode, [&](const char *action) {
         if (!std::strcmp(action, "emergency"))
             failure = action;
         else
             report(action);
-    }, [&](int code, int value) { send(EV_KEY, code, value); });
+    }, [&](int code, int value) { frames.send(EV_KEY, code, value); });
     auto remove = [&](int fd) {
         keys.remove(fd);
-        send(EV_SYN, SYN_REPORT, 0);
+        frames.send(EV_SYN, SYN_REPORT, 0);
         close(fd); // 释放 EVIOCGRAB
         devices.erase(fd);
     };
@@ -201,8 +201,17 @@ void run(int output, int watch, int keyCode)
         }
         if (polls[0].revents) {
             char replies[64];
-            if (read(STDIN_FILENO, replies, sizeof replies) <= 0)
+            const auto count = read(STDIN_FILENO, replies, sizeof replies);
+            if (count <= 0)
                 break;
+            for (int i = 0; i < count; ++i) {
+                if (replies[i] == 'H') {
+                    frames.hold();
+                    report("held");
+                } else if (replies[i] == 'R' || replies[i] == 'D') {
+                    frames.release(replies[i] == 'R');
+                }
+            }
             lastReply = nowMs();
             connected = true;
         }
@@ -239,11 +248,12 @@ void run(int output, int watch, int keyCode)
                     if (e.code == SYN_DROPPED)
                         failure = "input_failed"; // 已无法确定按键状态，松开并退回 portal。
                     else
-                        send(e.type, e.code, e.value);
+                        frames.send(e.type, e.code, e.value);
                 }
             }
         }
     }
+    frames.release(false);
     while (!devices.empty())
         remove(devices.begin()->first);
     if (failure)
