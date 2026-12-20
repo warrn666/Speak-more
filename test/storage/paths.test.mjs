@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { ensureStorage, resolvePaths } from "../../src/storage/paths.mjs";
 import { assertOwnerOnlyDir } from "../helpers/owner-only.mjs";
 
 function checkStorage(t, overrides, config, data) {
@@ -28,4 +29,30 @@ test("两个 XDG 目录均未设置时，配置和数据分别写入 ~/.config �
 
 test("两个 XDG 目录分别指定时，设置和专有词典跟随配置目录，运行文件跟随数据目录", (t) => {
   checkStorage(t, (home) => ({ XDG_CONFIG_HOME: join(home, "cfg"), XDG_DATA_HOME: join(home, "data") }), "cfg", "data");
+});
+
+test("macOS 配置和数据共用应用支持目录，日志目录仅本人可读", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "sm-"));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const paths = resolvePaths({ XDG_DATA_HOME: "/wrong" }, home, "darwin");
+  const support = join(home, "Library/Application Support/SpeakMore");
+  assert.equal(paths.settingsFile, join(support, "settings.json"));
+  assert.equal(paths.historyDb, join(support, "recent.db"));
+  assert.equal(paths.controlSocket, join(support, "run/control.sock"));
+  assert.equal(paths.logFile, join(home, "Library/Logs/SpeakMore/main.log"));
+  ensureStorage(paths);
+  assertOwnerOnlyDir(join(home, "Library/Logs/SpeakMore"));
+});
+
+test("Windows 配置随漫游目录，数据和日志留在本机，控制管道按目录区分", () => {
+  const env = { APPDATA: "D:\\Roaming", LOCALAPPDATA: "E:\\Local" };
+  const paths = resolvePaths(env, "C:\\Users\\Lin", "win32");
+  assert.equal(paths.settingsFile, "D:\\Roaming\\SpeakMore\\settings.json");
+  assert.equal(paths.historyDb, "E:\\Local\\SpeakMore\\recent.db");
+  assert.equal(paths.logFile, "E:\\Local\\SpeakMore\\logs\\main.log");
+  assert.ok(paths.controlSocket.startsWith("\\\\.\\pipe\\speakmore-"));
+  const fallback = resolvePaths({ USERPROFILE: "C:\\Users\\Lin" }, undefined, "win32");
+  assert.equal(fallback.configDir, "C:\\Users\\Lin\\AppData\\Roaming\\SpeakMore");
+  assert.equal(fallback.dataDir, "C:\\Users\\Lin\\AppData\\Local\\SpeakMore");
+  assert.notEqual(paths.controlSocket, fallback.controlSocket);
 });

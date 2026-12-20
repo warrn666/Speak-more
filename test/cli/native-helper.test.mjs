@@ -77,3 +77,22 @@ test("编译出错时保留错误信息，下次仍会重试", (t) => {
   assert.throws(() => build({ run }), /编译失败/);
   assert.equal(build(), true);
 });
+
+for (const [platform, folder, filename] of [
+  ["darwin", "mac", "key-helper"],
+  ["win32", "win", "key-helper.exe"],
+]) {
+  test(`${platform} 复用随包附带的小帮手，缺失时报告路径，不调用 Linux 编译器`, (t) => {
+    const root = mkdtempSync(join(tmpdir(), "sm-helper-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const binary = join(root, "build", filename);
+    const paths = helperPaths(root, platform);
+    assert.equal(paths.source, join(root, "native", folder));
+    assert.equal(paths.binary, binary);
+    const ensure = () => ensureHelper(root, { platform, run: assert.fail });
+    assert.throws(ensure, (error) => error.message.includes(binary));
+    mkdirSync(dirname(binary));
+    writeFileSync(binary, "prebuilt");
+    assert.equal(ensure(), false);
+  });
+}

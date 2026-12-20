@@ -8,6 +8,7 @@
 // maxSeconds 是一次最多吃多少秒的音频，有上限的才写：更长的录音由 server/asr/segment.mjs 切开逐段转写。
 // vocabulary 是收不收用户词典、收多少（vocabulary/support.mjs），不收的不写；放进哪里由运行库的适配器管。
 //
+import { hostPlatform } from "../platform.mjs";
 import { vocabularySupport } from "../vocabulary/support.mjs";
 
 // ---------- 下载源 ----------
@@ -72,7 +73,7 @@ export const CHIPS = Object.freeze([
 ]);
 
 /** 这台机器是哪类芯片；不在 CHIPS 里的是 null */
-export function chipOf(platform = process.platform, arch = process.arch) {
+export function chipOf(platform = hostPlatform, arch = process.arch) {
   return CHIPS.find((chip) => chip.platform === platform && chip.arch === arch)?.id ?? null;
 }
 

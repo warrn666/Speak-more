@@ -74,7 +74,8 @@ function showLocal(field, saved) {
         field.disabled = true;
         field.replaceChildren(new Option("尚未安装", ""));
         command.textContent = result.install;
-        status.textContent = "请在终端运行以下命令，安装后重新检查";
+        command.hidden = result.installIsCommand === false;
+        status.textContent = command.hidden ? result.install : "请在终端运行以下命令，安装后重新检查";
         button.textContent = "重新检查";
         button.onclick = () => refreshLocal();
         return;
@@ -221,7 +222,7 @@ function page(active = "models") {
   $("vocabulary").hidden = active !== "vocabulary-nav";
   $("styles").hidden = active !== "style-nav";
   $("scenes").hidden = active !== "scene-nav";
-  $("follow").hidden = active !== "follow-nav";
+  if ($("follow")) $("follow").hidden = active !== "follow-nav";
   $("hotkeys").hidden = active !== "hotkeys-nav";
   $("pending").hidden = active !== "pending-nav";
   $("recent").hidden = active !== "recent-nav";
@@ -333,7 +334,7 @@ function renderHotkeys({ hotkeys, capabilities, followMode, lockTargetWindow }) 
       return row;
     }),
   );
-  if (followMode.active) {
+  if (followMode?.active) {
     $("hotkey-info").textContent = `跟手模式正在使用${followMode.label}，上方的系统热键已暂停。`;
     return;
   }

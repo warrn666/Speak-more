@@ -26,7 +26,9 @@
     "speakmore": "bin/speakmore.mjs"
   },
   "os": [
-    "linux"
+    "linux",
+    "darwin",
+    "win32"
   ],
   "engines": {
     "node": "^22.13.0 || >=23.4.0"

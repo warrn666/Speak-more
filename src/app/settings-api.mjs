@@ -1,7 +1,8 @@
 import { portalBindings } from "../hotkeys/actions.mjs";
 import { problemOf } from "../i18n/index.mjs";
 import { DEFAULT_TRANSCRIBER, downloadSize, findModel, MODELS } from "../models/catalog.mjs";
-import { localAsrInstallCommand, probeTranscriber } from "../models/runtime.mjs";
+import { localAsrInstallation, probeTranscriber } from "../models/runtime.mjs";
+import { supportsFollowMode } from "../platform.mjs";
 import { privacy } from "../renderer/settings/privacy.mjs";
 import { CLOUD_TRANSCRIBERS, cloudTranscriberOf } from "../server/asr/cloud/vendors.mjs";
 import { CHAT_VENDORS, formatChatChoice } from "../server/chat/vendors.mjs";
@@ -34,7 +35,11 @@ export function createSettingsApi({
   configureShortcuts,
   followMode,
   lockTargetWindow,
+  platform,
+  packageDir,
+  arch,
 }) {
+  const follow = supportsFollowMode(platform) ? followMode : null;
   const option = ({ id, name, defaultModel, models }) => ({
     id,
     name: id === "local" ? name : say(`providers.${id}.name`),
@@ -82,7 +87,7 @@ export function createSettingsApi({
             : say(target?.reason === "no_kwin" ? "targetWindow.noKwin" : "targetWindow.unsupported"),
         label: say("targetWindow.label"),
       },
-      followMode: followMode.state,
+      followMode: follow?.state,
       hotkeys: portalBindings(say).map(({ id, description }) => ({
         id,
         description,
@@ -93,8 +98,9 @@ export function createSettingsApi({
 
   let recommendation;
   async function localModels({ action, id }) {
-    const install = localAsrInstallCommand();
-    if (install) return action === "list" ? { install } : { error: install };
+    const installation = localAsrInstallation(packageDir, { platform, arch });
+    const { install } = installation;
+    if (install) return action === "list" ? installation : { error: install };
     if (action !== "list" && !findModel(id)) return { error: "请选择本机转写模型" };
     if (action === "download") {
       const result = await models.download(id);
@@ -142,7 +148,7 @@ export function createSettingsApi({
       lockTargetWindow(body.lockTargetWindow);
       return read();
     }
-    if (object(body?.followMode)) return followMode.change(body.followMode);
+    if (object(body?.followMode)) return follow ? follow.change(body.followMode) : { error: say("follow.unavailable") };
     if (["hotkeys", "permissions", "done"].includes(body?.welcomeStep))
       return { welcomeStep: welcomeStep(body.welcomeStep) };
     if (body?.permissions?.action === "request") return authorize(body.permissions.name);
