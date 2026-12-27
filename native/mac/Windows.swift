@@ -19,6 +19,29 @@ private func system() -> AXUIElement {
     return element
 }
 
+private func selection(in element: AXUIElement) -> String? {
+    let secure = attribute(element, kAXSubroleAttribute) as? String == kAXSecureTextFieldSubrole
+    return selectedText(secure: secure, direct: {
+        attribute(element, kAXSelectedTextAttribute) as? String
+    }, range: {
+        guard let raw = attribute(element, kAXSelectedTextRangeAttribute),
+              CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+        var range = CFRange()
+        guard AXValueGetValue(raw as! AXValue, .cfRange, &range) else { return nil }
+        return NSRange(location: range.location, length: range.length)
+    }, string: { selected in
+        var range = CFRange(location: selected.location, length: selected.length)
+        var value: CFTypeRef?
+        guard let parameter = AXValueCreate(.cfRange, &range),
+              AXUIElementCopyParameterizedAttributeValue(element, kAXStringForRangeParameterizedAttribute as CFString,
+                                                         parameter, &value) == .success else { return nil }
+        return value as? String
+    }, focused: {
+        guard let current = child(system(), kAXFocusedUIElementAttribute) else { return false }
+        return CFEqual(current, element)
+    })
+}
+
 private struct Window {
     let app: AXUIElement
     let window: AXUIElement
@@ -127,7 +150,7 @@ final class Windows {
             case "selection":
                 let trusted = hasDisplay && AXIsProcessTrusted()
                 if trusted, let element = child(system(), kAXFocusedUIElementAttribute),
-                   let text = attribute(element, kAXSelectedTextAttribute) as? String, !text.isEmpty {
+                   let text = selection(in: element) {
                     emit(["event": "selection", "id": id, "text": text, "via": "direct"])
                 } else {
                     emit(["event": "selection", "id": id, "text": "", "via": NSNull(),
