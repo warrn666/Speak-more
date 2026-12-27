@@ -62,7 +62,8 @@ ${read("dictionary-import.mjs")}
 ${read("scenes.mjs")}
 ${read("recent.mjs")}
 ${read("correction.mjs")}
-${read("usage.mjs")}`;
+${read("usage.mjs")}
+if (data && ["/pending", "/recent"].includes(location.pathname)) $(location.pathname.slice(1) + "-nav").click();`;
   return read("index.html")
     .replace(/<!-- follow -->([\s\S]*?)<!-- \/follow -->/g, follow ? "$1" : "")
     .replaceAll("{{nonce}}", nonce)
@@ -152,7 +153,7 @@ export async function startSettingsServer(options) {
   const origin = `http://${host}`;
   return {
     open(page = "settings") {
-      if (page !== "settings" && page !== "welcome") throw new Error("无效的设置页面");
+      if (!["settings", "welcome", "pending", "recent"].includes(page)) throw new Error("无效的设置页面");
       const link = `/${page}?token=${token()}`;
       issue(links, link, 60_000);
       return launchBrowser(origin + link, options);

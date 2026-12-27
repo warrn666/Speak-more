@@ -141,7 +141,8 @@ export function createSettingsApi({
     if (object(body?.correction)) {
       try {
         const { action, id, text } = body.correction;
-        if (["list", "clearIgnored", "accept", "delete"].includes(action)) return corrections.manage(body.correction);
+        if (["list", "clearIgnored", "unignore", "accept", "delete"].includes(action))
+          return corrections.manage(body.correction);
         const result =
           action === "submit"
             ? await corrections.submit(history.get(id), text)

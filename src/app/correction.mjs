@@ -59,11 +59,39 @@ function changesOf(before, after) {
 
 const characters = (text) => text.replace(/[\p{P}\s]/gu, "");
 
+// 只放行有明显标识符特征的单个词。句末标点、中英文间距和普通分词仍不收录。
+function identifierSpelling(misheard, standard) {
+  return (
+    misheard !== standard &&
+    /^[A-Za-z][A-Za-z0-9]*(?:[ ._-][A-Za-z0-9]+)*#?$/.test(misheard) &&
+    /^[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*#?$/.test(standard) &&
+    /[._#-]|[a-z][A-Z]|[A-Za-z]\d/.test(standard)
+  );
+}
+
+// 只改符号或空格时，整段仍留在本机。要求词外的前后文逐字一致。
+function localSpelling(before, after) {
+  let first = 0;
+  while (first < after.length && before[first] === after[first]) first++;
+  for (const { 0: standard, index } of after.matchAll(/[A-Za-z][A-Za-z0-9]*(?:[._-][A-Za-z0-9]+)*#?/g)) {
+    if (index > first) break;
+    const end = index + standard.length;
+    if (end < first) continue;
+    const suffix = after.slice(end);
+    if (!before.endsWith(suffix)) return null;
+    const misheard = before.slice(index, before.length - suffix.length);
+    if (!identifierSpelling(misheard, standard)) return null;
+    return checkedPair({ misheard, standard });
+  }
+  return null;
+}
+
 function checkedPair(value) {
   if (typeof value?.misheard !== "string" || typeof value.standard !== "string") return null;
   const misheard = normalizeTerm(value.misheard);
   const standard = normalizeTerm(value.standard);
-  if (termProblem(misheard) || termProblem(standard) || characters(misheard) === characters(standard)) return null;
+  if (termProblem(misheard) || termProblem(standard)) return null;
+  if (characters(misheard) === characters(standard) && !identifierSpelling(misheard, standard)) return null;
   return { misheard, standard };
 }
 
@@ -87,6 +115,14 @@ function parsePairs(text, before, after) {
 
 const samePair = (a, b) => termKey(a.standard) === termKey(b.standard) && termKey(a.misheard) === termKey(b.misheard);
 
+const recordedIn = (item, id, pair) => item.collection === id && samePair(item, pair);
+const inDictionary = (book, pair) =>
+  book.entries.some(
+    (entry) =>
+      termKey(entry.standard) === termKey(pair.standard) &&
+      entry.misheard.some((word) => termKey(word) === termKey(pair.misheard)),
+  );
+
 export function createCorrections({ store, history, keys, service, log, scenes, vocabulary }) {
   function collectionFor(entry) {
     const { sceneId, collection } = history.correctionContext(entry.id) ?? {};
@@ -96,7 +132,18 @@ export function createCorrections({ store, history, keys, service, log, scenes, 
     const id = original?.dictionaries.includes(collection) ? collection : scene.collection;
     const book = vocabulary.list().items.find((book) => book.id === id);
     if (!book) throw new LocalizedError(msg("correction.noDictionary"));
-    return { id, name: book.name, sceneId: scene.id };
+    return { id, name: book.name, entries: book.entries, sceneId: scene.id };
+  }
+
+  function propose(entry, candidates) {
+    if (!candidates.length) return { pairs: [], notice: msg("correction.none") };
+    const { ignored } = store.read();
+    const visible = candidates.filter((pair) => !ignored.some((item) => samePair(item, pair)));
+    if (!visible.length) return { pairs: [], notice: msg("correction.previouslyIgnored") };
+    const book = collectionFor(entry);
+    const pairs = visible.filter((pair) => !inDictionary(book, pair));
+    if (!pairs.length) return { pairs, notice: msg("correction.alreadyAdded", { name: book.name }) };
+    return { pairs, collection: book.name };
   }
 
   async function submit(entry, text) {
@@ -104,7 +151,10 @@ export function createCorrections({ store, history, keys, service, log, scenes, 
       throw new LocalizedError(msg("correction.unavailable"));
     const before = entry.refinedText;
     if (before === text) return { pairs: [], notice: msg("correction.unchanged") };
-    if (characters(before) === characters(text)) return { pairs: [], notice: msg("correction.punctuation") };
+    if (characters(before) === characters(text)) {
+      const pair = localSpelling(before, text);
+      return pair ? propose(entry, [pair]) : { pairs: [], notice: msg("correction.punctuation") };
+    }
     const context = history.correctionContext(entry.id);
     if (!context) throw new LocalizedError(msg("correction.noModel"));
     const { choice, bailianRegion, customUrl } = context;
@@ -131,9 +181,7 @@ export function createCorrections({ store, history, keys, service, log, scenes, 
       if (error.problem?.key === "model.unfinished") return { pairs: [], notice: msg("correction.incomplete") };
       throw error;
     }
-    const { ignored } = store.read();
-    const pairs = parsePairs(reply.text, before, text).filter((pair) => !ignored.some((item) => samePair(item, pair)));
-    return pairs.length ? { pairs, collection: collectionFor(entry).name } : { pairs, notice: msg("correction.none") };
+    return propose(entry, parsePairs(reply.text, before, text));
   }
   function confirm(entry, action, value) {
     if (entry?.status !== "completed") throw new LocalizedError(msg("correction.unavailable"));
@@ -150,11 +198,16 @@ export function createCorrections({ store, history, keys, service, log, scenes, 
     }
     const collection = collectionFor(entry);
     if (action === "add") {
+      const data = store.read();
       vocabulary.addCorrection(collection.id, pair);
+      const pending = data.pending.filter((item) => !recordedIn(item, collection.id, pair));
+      if (pending.length !== data.pending.length) store.write({ ...data, pending });
       return { notice: msg("correction.added", { name: collection.name }) };
     }
     if (action === "record") {
       const data = store.read();
+      if (data.pending.some((item) => recordedIn(item, collection.id, pair)))
+        return { notice: msg("correction.alreadyPending") };
       data.pending.unshift({
         ...pair,
         id: crypto.randomUUID(),
@@ -170,7 +223,11 @@ export function createCorrections({ store, history, keys, service, log, scenes, 
   function manage({ action, id, pair, collection }) {
     const data = store.read();
     if (action === "clearIgnored") data.ignored = [];
-    else if (action === "accept" || action === "delete") {
+    else if (action === "unignore") {
+      const restored = checkedPair(pair);
+      if (!restored) throw new LocalizedError(msg("correction.checkPair"));
+      data.ignored = data.ignored.filter((item) => !samePair(item, restored));
+    } else if (action === "accept" || action === "delete") {
       const index = data.pending.findIndex((item) => item.id === id);
       if (index < 0) throw new LocalizedError(msg("correction.handled"));
       if (action === "accept") {
