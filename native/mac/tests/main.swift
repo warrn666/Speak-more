@@ -122,4 +122,29 @@ check(cancel.swallow && cancel.events.first?["action"] as? String == "cancel", "
 shortcuts.capturing(false)
 check(shortcuts.key(53, down: false, time: 151).swallow, "取消后仍吞掉配对的松开")
 check(!shortcuts.key(53, down: true, time: 152).swallow, "空闲时放行 Esc")
-print("通过协议、目标令牌、热键和上游 32 条按键轨迹测试")
+let selectionRange = NSRange(location: 7, length: 4)
+func testSelection(secure: Bool = false, direct: String? = nil, range: NSRange? = selectionRange,
+                   changed: Bool = false, focused: Bool = true, reply: String = "星合🚀") -> String? {
+    var reads = 0
+    return selectedText(secure: secure, direct: {
+        check(!secure, "安全输入框不能读取文字")
+        return direct
+    }, range: {
+        check(!secure && direct?.isEmpty != false, "直接取到文字后不再取范围")
+        reads += 1
+        if changed && reads > 1 { return nil }
+        return range
+    }, string: { requested in
+        check(requested == selectionRange, "只能请求选中的非空范围")
+        return reply
+    }, focused: { focused })
+}
+check(testSelection(secure: true) == nil, "跳过安全输入框")
+check(testSelection(direct: "成品") == "成品", "优先使用选中文字")
+check(testSelection(direct: "成品", focused: false) == nil, "取选区时切换了焦点")
+check(testSelection(direct: "") == "星合🚀", "按 UTF-16 范围读取选中文本")
+check(testSelection(range: nil) == nil && testSelection(range: NSRange(location: 0, length: 0)) == nil,
+      "缺失或空选区不能读取全文")
+check(testSelection(changed: true) == nil && testSelection(focused: false) == nil, "选区或焦点改变时丢弃结果")
+check(testSelection(reply: "额外的未选中文字") == nil, "丢弃长度不一致的结果")
+print("通过协议、目标令牌、选区、热键和上游 32 条按键轨迹测试")
