@@ -69,7 +69,13 @@ The macOS and Windows packages include Node.js and the on-device transcription r
 
 **Cancel a dictation.** Click ✕ while recording. With KDE portal shortcuts, you can also hold the initial hotkey press for at least 2 seconds and release it. On macOS, you can press Esc while recording. Once processing begins, you can no longer cancel.
 
-**Correct a term.** Select the entire corrected passage and press the correction hotkey. For each suggestion, choose “加入” (add), “记录” (save for review) or “忽略” (ignore). Adding updates the designated dictionary of the original scene. Saved suggestions appear under “待处理” for later review.
+**Correct a term.** Make your edit, select the complete text of just that dictation and press the correction hotkey. Check the spelling on the right of the arrow. If the selection is unavailable or unmatched, open “最近听写” (Recent) and choose “纠正” (Correct) on the original entry.
+
+- **Add to dictionary** (“加入词典”) updates the original scene’s designated dictionary for future dictations. The original text stays unchanged.
+- **Review later** (“稍后处理”) saves the pair in “待处理” (Pending). The overlay also does this after 12 seconds. Check the spellings and destination in Pending, then choose Add to dictionary to apply the correction.
+- **Always ignore** (“以后忽略”) suppresses that pair. Restore individual pairs from the ignore list in Pending.
+
+The Windows and Linux overlays still use the shorter labels “加入”, “记录” and “忽略”.
 
 **Check your hotkeys.** Check the actual bindings in settings. You can assign shortcuts for cancelling dictation and cycling through scenes in KDE System Settings. **Follow mode is Linux-only.** macOS and Windows support single modifier keys natively. In follow mode, hold the dictation key for 2 seconds while recording to cancel. Press `Esc+Backspace+Enter` together to exit follow mode in an emergency.
 
@@ -78,7 +84,7 @@ The macOS and Windows packages include Node.js and the on-device transcription r
 Open the model providers page in settings to see where your audio and text go.
 
 - **Audio** goes to your chosen transcription provider. With on-device transcription, audio stays on your computer. Transcription models that support dictionaries may also receive standard spellings from your dictionaries.
-- **Text** goes to your polishing provider along with style instructions and relevant dictionary terms, even after on-device transcription. When you request a correction, the polishing model used for that dictation compares the original result with your edited text.
+- **Text** goes to your polishing provider along with style instructions and relevant dictionary terms, even after on-device transcription. Corrections involving only punctuation or spacing, such as `Speak More → SpeakMore` or `C → C#`, are compared locally. Other edits send the original result and the entire edited selection to the polishing model used for that dictation. Keep unrelated text out of your selection.
 - **Local storage.** SpeakMore saves API keys in the system keyring or Windows Credential Manager. It keeps the last 20 dictations, including failures, and saves failed recordings locally for retries. Usage data includes call counts, audio duration, token counts and wait times. It contains no dictated text.
 
 ## Sharing a dictionary with your team
