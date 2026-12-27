@@ -189,6 +189,10 @@ test("引导与设置链接返回能在浏览器独立加载的设置页", async
     assert.match(html, /提交纠正/);
     assert.match(html, /待记录的纠错/);
     assert.match(html, /清空忽略名单/);
+    assert.match(html, /恢复提示/);
+    assert.match(html, /加入词典/);
+    assert.match(html, /稍后处理/);
+    assert.match(html, /以后忽略/);
     assert.match(html, /清除用量/);
     assert.match(html, /本月等待时间中位数/);
     assert.match(html, /次数含失败的调用，等待时间中位数只算成功的/);
@@ -1129,6 +1133,76 @@ async function correctionApp(t, reply = JSON.stringify(corrections), variables =
   return { app, api, correct, submit, books: action("vocabulary"), scene: action("scene"), usage: action("usage") };
 }
 
+test("技术名词只改符号或空格也可逐项确认，普通空白和句末标点不触发模型", async (t) => {
+  const original = "请核对 Speak More、Node js、C 和 GPT5 的写法";
+  const { app, api, correct, books } = await correctionApp(t, "[]", { FAKE_POLISH: original });
+  await dictateMessages(app);
+  const [{ id }] = (await settingsAction(api, "recent")("list")).items;
+  const calls = app.requests().length;
+  for (const [misheard, standard] of [
+    ["Speak More", "SpeakMore"],
+    ["Node js", "Node.js"],
+    ["C", "C#"],
+    ["GPT5", "GPT-5"],
+  ]) {
+    const pair = { misheard, standard };
+    const result = await correct("submit", { id, text: original.replace(misheard, standard) });
+    assert.deepEqual(result.pairs, [pair]);
+    assert.equal((await books("list")).items[0].entries.length, 0);
+    await correct("record", { id, pair });
+  }
+  for (const text of [`${original}。`, original.replace("C 和", "C和"), original.replace("GPT5", "GPT5.")]) {
+    assert.deepEqual((await correct("submit", { id, text })).pairs, []);
+  }
+  const { pending } = await correct("list");
+  assert.equal(pending.length, 4);
+  const item = pending.find((row) => row.standard === "C#");
+  await correct("accept", { id: item.id, collection: item.collection, pair: item });
+  assert.equal((await books("list")).items[0].entries[0].standard, "C#");
+  const again = await correct("submit", { id, text: original.replace("C", "C#") });
+  assert.deepEqual(again.pairs, []);
+  assert.match(again.notice, /已收录/);
+  assert.equal(app.requests().length, calls);
+});
+
+test("同一收录词典的同一对写法只暂存一次，换词典后可以单独暂存", async (t) => {
+  const { app, api, correct, scene } = await correctionApp(t);
+  const recent = settingsAction(api, "recent");
+  await dictateMessages(app);
+  const [{ id }] = (await recent("list")).items;
+  const pair = corrections[0];
+  await correct("record", { id, pair });
+  const [first] = (await correct("list")).pending;
+  await correct("record", { id, pair: { ...pair, standard: "kube" } });
+  assert.deepEqual((await correct("list")).pending, [first]);
+  const other = (await scene("save", { name: "另一场景" })).items.at(-1);
+  await scene("select", { id: other.id });
+  await dictateMessages(app);
+  const [next] = (await recent("list")).items;
+  await correct("record", { id: next.id, pair });
+  assert.deepEqual(
+    (await correct("list")).pending.map((p) => p.collection),
+    [other.collection, first.collection],
+  );
+  await correct("add", { id: next.id, pair });
+  assert.deepEqual((await correct("list")).pending, [first]);
+});
+
+test("被忽略的写法有单独提示，可以只恢复其中一对", async (t) => {
+  const pairs = corrections.slice(0, 2);
+  const { app, api, correct, submit } = await correctionApp(t, JSON.stringify(pairs));
+  await dictateMessages(app);
+  const [{ id }] = (await settingsAction(api, "recent")("list")).items;
+  for (const pair of pairs) await correct("ignore", { id, pair });
+  const result = await submit();
+  assert.deepEqual(result.pairs, []);
+  assert.match(result.notice, /忽略名单/);
+  await correct("unignore", { pair: {} }, 400);
+  assert.deepEqual((await correct("list")).ignored, pairs);
+  assert.deepEqual((await correct("unignore", { pair: pairs[0] })).ignored, [pairs[1]]);
+  assert.deepEqual((await submit()).pairs, [pairs[0]]);
+});
+
 test("纠正在切换模型、清除用量后沿用那次的润色模型，发送逐字差异和上下文，最多三对，只记一次用量", async (t) => {
   const { app, api, usage, submit } = await correctionApp(t);
   assert.equal((await api({ settings: { polish: "bailian/qwen3.8-flash", bailianRegion: "singapore" } })).status, 200);
@@ -1190,6 +1264,7 @@ test("纠正加入按听写场景的收录词典，改名切换后仍合并已�
   const { pairs, collection } = await submit();
   assert.equal(collection, "开发");
   for (const pair of pairs.slice(0, 2)) await correct("add", { id, pair, collection: first.collection });
+  assert.deepEqual((await submit()).pairs, pairs.slice(2));
   const {
     items: [other, updated],
   } = await books("list");
@@ -1358,10 +1433,17 @@ test("纠正热键匹配更像的较早听写，逐对加入原收录词典、�
   await dictateMessages(app);
   pressCorrect(app);
   for (const [i, id] of ["add", "record", "ignore"].entries()) {
-    assert.deepEqual(await app.until("bar"), { cmd: "bar", state: "correction", ...hotkeyPairs[i] });
+    const { review, timeoutMs, ...bar } = await app.until("bar");
+    assert.deepEqual(bar, { cmd: "bar", state: "correction", ...hotkeyPairs[i] });
+    assert.equal(timeoutMs, 12000);
+    assert.ok(review.title.includes(`${i + 1}/3`));
+    assert.match(review.destination, /我的词条/);
+    assert.deepEqual([review.add, review.record, review.ignore], ["加入词典", "稍后处理", "以后忽略"]);
     app.send({ event: "click", id, collection: other.collection });
   }
-  await app.until("bar", "notice");
+  const summary = await app.until("bar", "notice");
+  assert.match(summary.message, /加入 1.*待处理 1.*忽略 1/);
+  assert.equal(summary.action, "open-pending");
   assert.equal(JSON.parse(app.requests().at(-1).body.messages.at(-1).content).before, sample);
   const { pending, ignored } = await correct("list");
   assert.deepEqual(ignored, [hotkeyPairs[2]]);
@@ -1388,6 +1470,51 @@ for (const [text, message] of [
     assert.equal(app.requests().length, count);
   });
 }
+
+async function followCorrectionNotice(t, app, notice, page) {
+  assert.equal(notice.action, `open-${page}`);
+  assert.ok(notice.actionLabel);
+  const next = app.opened().length;
+  app.send({ event: "click", id: notice.action });
+  while (!app.opened()[next] && !t.signal.aborted) await sleep(10);
+  const link = app.opened()[next];
+  assert.equal(new URL(link).pathname, `/${page}`);
+  assert.equal((await fetch(link)).status, 200);
+  assert.equal((await fetch(link)).status, 403);
+}
+
+test("纠正浮窗超时只暂存，可跳转待处理，确认后下次才使用", async (t) => {
+  const { app, correct, books } = await correctionApp(t, "[]", {
+    FAKE_POLISH: "今天试试 Speak More 听写",
+    FAKE_SELECTION: "今天试试 SpeakMore 听写",
+  });
+  await dictateMessages(app);
+  const calls = app.requests().length;
+  pressCorrect(app);
+  const bar = await app.until("bar");
+  assert.equal(bar.state, "correction");
+  assert.equal(bar.standard, "SpeakMore");
+  assert.match(bar.review.countdown, /待处理/);
+  assert.equal(app.requests().length, calls);
+  app.send({ event: "click", id: "record", timeout: true });
+  const notice = await app.until("bar", "notice");
+  assert.match(notice.message, /自动.*待处理.*未加入/);
+  assert.equal((await books("list")).items[0].entries.length, 0);
+  await followCorrectionNotice(t, app, notice, "pending");
+  const [item] = (await correct("list")).pending;
+  await correct("accept", { id: item.id, collection: item.collection, pair: item });
+  assert.equal((await books("list")).items[0].entries[0].standard, "SpeakMore");
+});
+
+test("取不到选区时可直接打开最近听写，不提交文字", async (t) => {
+  const app = await boot(t, { selection: "" });
+  const calls = app.requests().length;
+  pressCorrect(app);
+  const notice = await app.until("bar", "notice");
+  assert.match(notice.message, /取不到选区/);
+  await followCorrectionNotice(t, app, notice, "recent");
+  assert.equal(app.requests().length, calls);
+});
 
 test("纠正热键在没有悬浮条时全部记录到待处理并发系统通知", async (t) => {
   const { app, correct } = await correctionApp(t, JSON.stringify(hotkeyPairs), {

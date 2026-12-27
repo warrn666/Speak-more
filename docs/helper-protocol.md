@@ -41,6 +41,8 @@
 
 无交互桌面时，依赖桌面的能力会分别报告不可用。macOS 和 Windows 取选区都只用 `direct`，没有 Linux 的 `primary` 降级。取不到文字时 `via` 为 `null`，`reason` 为 `none` 或 `unavailable`。
 
+macOS 跳过安全输入框。优先读焦点控件的 `AXSelectedText`，为空时只用 `AXSelectedTextRange` 请求 `AXStringForRange`。选区为空、返回的 UTF-16 长度不符、范围或焦点发生变化时放弃，不读输入框全文，不模拟复制。
+
 每项必有布尔值 `available` 和字符串 `level`。不可用时仍要列出，例如 `{"available":false,"level":"none","reason":"no_pipewire"}`。下表列出 Linux 启动时的能力和不可用原因。具体命令的失败原因见各节。
 
 | 能力 | 可用时的 level（从优到次） | 不可用时的 reason |
@@ -106,14 +108,31 @@ Activated、Deactivated 分别报按下和松开，`timestamp` 是 portal 的毫
 
 Linux 上开麦时只能点 ✕，录音时可点 ✕ 和 ✓。只在录音时处理 `level`，音量取值 0 到 1。没有 message 的 done 显示「已写好」，有 message 时显示该提示。notice 和 error 约 4 秒后自行收起，带 action 的 notice 点击后立即收起。新 bar 命令替换旧状态并取消旧计时。
 
-纠错确认一次只传一对，`misheard` 是听错的写法，`standard` 是正确写法，均为字符串。可选 `timeoutMs` 为正整数毫秒，默认 5000。加入、记录、忽略分别报 `add`、`record`、`ignore`，超时报 `record` 并附 `timeout: true`。每次确认只回报一次，随后收起。Node 决定如何处理及何时发下一对（#38），小帮手不改词典。下面两对分别演示点击和超时。
+### 纠正确认
+
+一次只传一对，`misheard` 是听错的写法，`standard` 是正确写法。Node 指定 `timeoutMs: 12000`，缺省或非正值仍按旧协议等 5000 毫秒。每对独立计时，只能回报一次。新 `bar` 命令须撤销上一条的定时器，连续两条 `correction` 也一样。Node 决定收录和下一对，小帮手不改词典。
+
+| Mac 按钮 | 事件 id | 结果 |
+| --- | --- | --- |
+| 加入词典 | `add` | 使用原听写场景的收录词典 |
+| 稍后处理 | `record` | 仅转入待处理，同一收录词典的相同词对不重复暂存 |
+| 以后忽略 | `ignore` | 不再提出这对写法，可在待处理页逐条恢复 |
+| 等到超时 | `record` 并附 `timeout: true` | 自动转入待处理，不能当作加入词典 |
+
+`review` 是可选的本地化显示文字。`title` 含多项时的进度，`destination` 含收录词典名称，`add`、`record`、`ignore` 为按钮名。把 `countdown` 中的 `{seconds}` 替换为向上取整的剩余秒数。字段缺失时仍须支持旧消息。所有文字都按纯文本显示。
 
 ```json
-{"cmd":"bar","state":"correction","misheard":"开文","standard":"KWin","timeoutMs":5000}
+{"cmd":"bar","state":"correction","misheard":"开文","standard":"KWin","timeoutMs":12000,"review":{"title":"下次听写采用新写法？","destination":"收录词典 · 我的词条","add":"加入词典","record":"稍后处理","ignore":"以后忽略","countdown":"{seconds} 秒后转入待处理，不会自动加入词典"}}
 {"event":"click","id":"add"}
 {"cmd":"bar","state":"correction","misheard":"维兰","standard":"Wayland"}
 {"event":"click","id":"record","timeout":true}
+{"cmd":"bar","state":"notice","message":"已自动转入待处理，尚未加入词典","action":"open-pending","actionLabel":"查看待处理"}
+{"event":"click","id":"open-pending"}
+{"cmd":"bar","state":"notice","message":"取不到选区，请先选中改好的整段成品","action":"open-recent","actionLabel":"从最近听写纠正"}
+{"event":"click","id":"open-recent"}
 ```
+
+`actionLabel` 只用于按钮显示，点击仍回传 `action`。Node 只识别预定义的页面，不向小帮手提供设置链接或会话。上例展示 macOS 的实现，Windows 和 Linux 可逐步接入这两个可选字段。验收时分别检查单条加入、超时后进入待处理、连续多条的汇总、空选区跳转、重复点击和开始听写时取消旧倒计时。
 
 ## Linux 跟手模式（#40）
 

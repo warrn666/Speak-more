@@ -6,6 +6,14 @@ function pairView({ misheard, standard }) {
   return pair;
 }
 
+function ignoredRow(pair) {
+  const row = element("div", "", "ignored-row");
+  const restore = styleAction("恢复提示", () => updatePending("unignore", { pair }));
+  restore.setAttribute("aria-label", `恢复提示，${pair.misheard} → ${pair.standard}`);
+  row.append(pairView(pair), restore);
+  return row;
+}
+
 export function attachCorrection(row, header, item) {
   const { id, refinedText } = item;
   const panel = element("div", "", "correction-panel");
@@ -53,7 +61,7 @@ export function attachCorrection(row, header, item) {
     panel.replaceChildren(
       element("strong", "改后的成品"),
       input,
-      element("small", "提交后由这次听写的润色模型挑出专有词，不改变原来的成品。"),
+      element("small", "仅改标点或空白时在本机比对。其他改动会将原成品和改后全文交给这次听写的润色模型，原成品保留。"),
       actions,
     );
     row.append(panel, error);
@@ -76,14 +84,14 @@ export function attachCorrection(row, header, item) {
       });
     const actions = element("div", "", "correction-actions");
     actions.append(
-      styleAction("忽略", decide("ignore"), "plain"),
-      styleAction("记录", decide("record")),
-      styleAction("加入", decide("add"), "primary"),
+      styleAction("以后忽略", decide("ignore"), "plain"),
+      styleAction("稍后处理", decide("record")),
+      styleAction("加入词典", decide("add"), "primary"),
     );
     panel.replaceChildren(
       title,
       pairView(pair),
-      element("small", `加入「${collection}」，或先记录到待处理。`),
+      element("small", `加入「${collection}」供下次听写使用。「稍后处理」仅暂存，「以后忽略」将不再提示这对写法。`),
       actions,
     );
     panel.scrollIntoView({ block: "nearest" });
@@ -109,7 +117,7 @@ function pendingRow(item, dictionaries) {
   actions.append(
     styleAction("删除", () => updatePending("delete", { id: item.id }, row), "plain problem"),
     styleAction(
-      "加入",
+      "加入词典",
       () =>
         updatePending(
           "accept",
@@ -134,13 +142,20 @@ async function updatePending(action, fields = {}, row) {
     if (action === "list") list.replaceChildren(...pending.map((item) => pendingRow(item, dictionaries)));
     // 处理一条时保留其它尚未提交的改写。
     row?.remove();
-    if (!pending.length) list.replaceChildren(element("p", "还没有待处理的纠错。纠正时选择「记录」即可留到这里。"));
+    if (!pending.length) list.replaceChildren(element("p", "暂无待处理的纠错。选择「稍后处理」可暂存到这里。"));
     $("clear-ignored").disabled = !ignored.length;
     $("ignored-list").replaceChildren(
-      ...(ignored.length ? ignored.map(pairView) : [element("p", "还没有忽略的写法。")]),
+      ...(ignored.length ? ignored.map(ignoredRow) : [element("p", "还没有忽略的写法。")]),
     );
     if (action !== "list")
-      toast({ delete: "已删除", accept: "已加入专有词典", clearIgnored: "已清空忽略名单" }[action]);
+      toast(
+        {
+          delete: "已删除",
+          accept: "已加入专有词典",
+          unignore: "已恢复这对写法的提示",
+          clearIgnored: "已清空忽略名单",
+        }[action],
+      );
   });
   if ($("pending-error").textContent) $("pending-error").scrollIntoView({ block: "nearest" });
 }

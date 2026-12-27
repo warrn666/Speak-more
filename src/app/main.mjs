@@ -347,8 +347,12 @@ function launch() {
           if (event.down && ["idle", "error"].includes(dictation.phase)) void correctionHotkey.start(helper);
           return;
         }
-        if (event.event === "click") correctionHotkey.click(event.id);
+        if (event.event === "click") correctionHotkey.click(event.id, event.timeout === true);
         const menu = event.event === "menu" || event.event === "click";
+        if (menu && (event.id === "open-pending" || event.id === "open-recent")) {
+          const page = event.id === "open-pending" ? "pending" : "recent";
+          return void settingsPage.then((server) => server.open(page)).catch(() => log.warn("settings_browser_failed"));
+        }
         if (menu && event.id === "open-settings")
           return void handlers.settings().catch(() => log.warn("settings_browser_failed"));
         if (menu && event.id === "quit") return void shutdown();

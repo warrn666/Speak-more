@@ -48,6 +48,28 @@ test("首行报告 v1 能力，拒绝无效目标，stdin 关闭后退出", { ti
   if (report.bar.available) {
     child.stdin.write('{"cmd":"bar","state":"correction","misheard":"开文","standard":"KWin","timeoutMs":50}\n');
     assert.deepEqual(await read(), { event: "click", id: "record", timeout: true });
+    // 下一条命令必须撤销前一条的倒计时，即使两条的状态名相同。
+    const show = (timeoutMs) => {
+      const command = {
+        cmd: "bar",
+        state: "correction",
+        misheard: "星河",
+        standard: "星合",
+        timeoutMs,
+        review: { title: "下次听写采用新写法？", destination: "收录词典 · 演示" },
+      };
+      child.stdin.write(`${JSON.stringify(command)}\n`);
+    };
+    const start = performance.now();
+    show(80);
+    show(350);
+    assert.deepEqual(await read(), { event: "click", id: "record", timeout: true });
+    assert.ok(performance.now() - start >= 300);
+    show(60);
+    child.stdin.write('{"cmd":"bar","state":"idle"}\n');
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    child.stdin.write('{"cmd":"pasteTarget","id":25,"target":"invalid","mode":"shortcut","text":"测试"}\n');
+    assert.equal((await read()).event, "targetPasted");
   }
   child.stdin.end();
   assert.deepEqual(await exit, [0, null]);
